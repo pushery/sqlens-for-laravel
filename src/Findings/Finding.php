@@ -199,6 +199,25 @@ final readonly class Finding
     }
 
     /**
+     * What makes two findings the same one: the rule, where it is, and the fix it carries.
+     *
+     * One rule that fires on two actions of one statement is two findings when their fixes differ:
+     * `drop a, drop b` loses two columns, and each fix names its own. Two reports of one rule at one
+     * place that two suites produced carry the same fix and stay one finding, whatever their messages
+     * say.
+     */
+    public function identity(): string
+    {
+        return self::identityOf($this->ruleId, $this->location, $this->remediation);
+    }
+
+    /** The identity of a finding with these parts, for a caller that holds the fix before the finding carries it. */
+    public static function identityOf(string $ruleId, Location $location, ?RemediationPayload $remediation): string
+    {
+        return $ruleId."\x1f".$location->sortKey()."\x1f".($remediation instanceof RemediationPayload ? json_encode($remediation->toArray(), JSON_THROW_ON_ERROR) : '');
+    }
+
+    /**
      * The same finding, noting that an external tool reported it too.
      *
      * Additive and sorted, so the same run produces the same bytes: a set that recorded

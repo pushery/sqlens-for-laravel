@@ -58,6 +58,11 @@ final readonly class SquawkContribution
          * promise cannot absorb by accident. Turning it on is a trade somebody makes on purpose.
          */
         private bool $onFastPath,
+        /**
+         * The own timeout rules the project keeps quiet. A tool finding that demands what one of them
+         * would is left out with it. Null keeps every finding.
+         */
+        private ?SquawkTimeoutDemands $timeouts = null,
     ) {}
 
     /**
@@ -108,6 +113,10 @@ final readonly class SquawkContribution
             foreach ($findings as $finding) {
                 $tool[] = $finding;
             }
+        }
+
+        if ($this->timeouts instanceof SquawkTimeoutDemands) {
+            $tool = $this->timeouts->keep($tool);
         }
 
         $merged = $this->deduplicator->merge($own, $gate->apply($tool));

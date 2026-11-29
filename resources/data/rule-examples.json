@@ -448,8 +448,8 @@
         },
         "PG.L4.DROP_WITHOUT_DEPLOY_WINDOW": {
             "bad": "DB::statement('DROP TABLE legacy_events');",
-            "good": "// An irreversible drop belongs in a scheduled maintenance window, after a release that\n// stopped reading the table, in a migration annotated #[SqlensAllowDestructive]:\nSchema::rename('legacy_events', 'legacy_events_pending_drop');",
-            "note": "A table drop is a one-way deploy with no rollback; renaming to a pending-drop name keeps the data recoverable until a scheduled window makes the drop deliberate.",
+            "good": "// Release N stops reading legacy_events. Release N+1 drops it, in a migration annotated\n// #[SqlensAllowDestructive] with the reason:\nDB::statement('DROP TABLE legacy_events');",
+            "note": "A drop is safe once no release reads the table, and that takes a release before it. The annotation records that the sequence was checked. A rename in between is no shortcut: the release still reading the table breaks under the new name just as it would after the drop.",
             "false_positives": "It cannot prove the old application version is gone — that is code, not SQL — so a drop that IS the contract half of a properly sequenced expand/contract is reported exactly like a careless one. The finding is written as a prompt to confirm the sequence rather than as a verdict, for that reason. An object created in the same migration is silent: it never existed for a prior deploy to be using."
         },
         "PG.L4.ENUM_ADD_VALUE": {
@@ -476,6 +476,18 @@
             "good": "Schema::create('subscription_billing_adjustments', function (Blueprint $table) {\n    $table->string('customer_reference_number');\n    $table->timestamp('effective_from_timestamp');\n    $table->index(\n        ['customer_reference_number', 'effective_from_timestamp'],\n        'sba_customer_effective_idx',\n    );\n});",
             "note": "Nothing here is over 63 bytes. The table is 32 characters and the two columns 25 and 24 — and the index name Laravel derives from all three is 89. PostgreSQL does not refuse it: it emits a `NOTICE` and creates the index under the first 63 bytes, and no migration runner surfaces that channel. Every later reference by the written name then fails, long after the deploy that caused it. The limit is measured in BYTES, so 32 two-byte characters are already over it while a character count would call them half.",
             "false_positives": "An identifier that is long on purpose and stays inside the limit — the rule measures, it does not judge style, so a 60-character name is never reported. What it cannot see is a name assembled at runtime by code the migration calls: the rule reads the statement the schema builder compiled, so anything built after that point is outside its reach on both engines."
+        },
+        "PG.L4.NOT_NULL_WITHOUT_DEFAULT": {
+            "bad": "Schema::table('orders', fn (Blueprint $table) => $table->string('status', 20));",
+            "good": "Schema::table('orders', fn (Blueprint $table) => $table->string('status', 20)->default('pending'));",
+            "note": "A default gives every row a value, the rows already in the table and the ones the previous release inserts without knowing the column. Where no default fits, the column arrives nullable and refuses NULL only in a later deploy.",
+            "false_positives": "It cannot prove that the previous release leaves the column out, which is code, not SQL, so a column the old code already writes is reported like a new one. A deploy that stops the old release before it migrates has no window at all. SET NOT NULL and DROP DEFAULT are reported only where the run says what the column was before, so a restatement by ->change() stays silent, and so does a --file run."
+        },
+        "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW": {
+            "bad": "Schema::table('orders', fn (Blueprint $table) => $table->renameColumn('cart_generation', 'access_generation'));",
+            "good": "// Release N adds the column under its new name and writes both columns. Release N+1 reads\n// the new one, and release N+2 drops the old one in its own migration:\nSchema::table('orders', fn (Blueprint $table) => $table->integer('access_generation')->nullable());",
+            "note": "A rename takes effect on commit, while the previous release still serves traffic under the old name. Adding the new column next to the old one keeps both releases working, and the old column goes only once no release uses it.",
+            "false_positives": "It cannot prove that no release still uses the old name, which is code, not SQL, so a rename of a name the code stopped using a release ago is reported like a careless one. A deploy that stops the old release before it migrates has no window at all. A table created in the same migration is silent, and so is a column the same migration adds before it renames it: neither existed for a prior deploy."
         },
         "PG.L4.TYPE_NARROWING": {
             "bad": "DB::statement('ALTER TABLE orders ALTER COLUMN total_cents TYPE integer');",

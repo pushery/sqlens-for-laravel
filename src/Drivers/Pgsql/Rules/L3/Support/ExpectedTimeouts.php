@@ -39,6 +39,16 @@ final readonly class ExpectedTimeouts
      */
     public const array KNOWN = [self::LOCK_TIMEOUT, self::STATEMENT_TIMEOUT];
 
+    /**
+     * The own rule that enforces each timeout, by its id.
+     *
+     * @var array<string, string>
+     */
+    public const array RULES = [
+        'PG.L3.MISSING_LOCK_TIMEOUT' => self::LOCK_TIMEOUT,
+        'PG.L3.MISSING_STATEMENT_TIMEOUT' => self::STATEMENT_TIMEOUT,
+    ];
+
     /** @param  list<string>  $required  the timeout names a migration must set; only {@see KNOWN} carry meaning */
     public function __construct(public array $required) {}
 
@@ -75,5 +85,16 @@ final readonly class ExpectedTimeouts
     public function requires(string $timeout): bool
     {
         return in_array($timeout, $this->required, true);
+    }
+
+    /**
+     * The ids of the own timeout rules this set keeps quiet, for a tool that reports the same
+     * requirement under rules of its own.
+     *
+     * @return list<string>
+     */
+    public function quietRules(): array
+    {
+        return array_keys(array_filter(self::RULES, fn (string $timeout): bool => ! $this->requires($timeout)));
     }
 }

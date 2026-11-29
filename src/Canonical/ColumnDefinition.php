@@ -51,6 +51,26 @@ final readonly class ColumnDefinition
          * sized type are the same, `varchar(255)` against `varchar(50)`, reads both.
          */
         public ?string $size = null,
+        /**
+         * Whether the column may hold NULL, as its own modifiers declare it, or null when they were
+         * not read.
+         *
+         * False for `NOT NULL` and for an inline `PRIMARY KEY`, true otherwise, because a column
+         * without either takes NULL on both engines. A table-level `PRIMARY KEY (…)` is a member of
+         * its own and is not read here, so a column it names still reads as nullable when its own
+         * definition says nothing.
+         */
+        public ?bool $nullable = null,
+        /**
+         * Whether a row that leaves the column out still gets a value, or null when the modifiers
+         * were not read.
+         *
+         * True for a `DEFAULT` other than `DEFAULT NULL`, for a generated or identity column, for
+         * MySQL's `AUTO_INCREMENT` and for PostgreSQL's `serial` types, whose sequence is the
+         * default. A rule asking whether an `INSERT` of a release that does not know the column
+         * still succeeds reads this.
+         */
+        public ?bool $hasDefault = null,
     ) {}
 
     /** Whether the type could be read at all. */

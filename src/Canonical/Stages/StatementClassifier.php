@@ -516,10 +516,15 @@ final readonly class StatementClassifier implements CanonicalizationStage
                     }
 
                     if ($trailing !== []) {
+                        // The modifiers run from where the type stopped to the end of this action.
+                        [$nullable, $hasDefault] = $this->readColumnModifiers($tokens, $index, $count, 0, implode(' ', $trailing));
+
                         $definitions = [new ColumnDefinition(
                             $named->qualifiedName(),
                             CanonicalType::fromRaw(implode(' ', $trailing)),
                             $size,
+                            $nullable,
+                            $hasDefault,
                         )];
                     }
                     break;
@@ -793,6 +798,10 @@ final readonly class StatementClassifier implements CanonicalizationStage
                 $index++;
             }
 
+            // A member whose type could not be read has modifiers this reader did not understand
+            // either, so both stay unread.
+            [$nullable, $hasDefault] = $type === [] ? [null, null] : $this->readColumnModifiers($tokens, $index, $count, 1, implode(' ', $type));
+
             $definitions[] = new ColumnDefinition(
                 $name,
                 // NULL where no type word followed the name at all. Every column has a type, so
@@ -800,6 +809,8 @@ final readonly class StatementClassifier implements CanonicalizationStage
                 // and the value object keeps those two apart for the rule that reads it.
                 $type === [] ? null : CanonicalType::fromRaw(implode(' ', $type)),
                 $type === [] ? null : $size,
+                $nullable,
+                $hasDefault,
             );
 
             // The type stops on a modifier, on the next member, or past the body, and only from a
@@ -815,6 +826,55 @@ final readonly class StatementClassifier implements CanonicalizationStage
         // constraints is not a table definition this reader understood, and answering with an empty
         // list would be the partial answer under another name.
         return $definitions === [] ? null : [$definitions, $index];
+    }
+
+    /**
+     * What a column definition's own modifiers say: whether it may hold NULL, and whether a row that
+     * leaves it out still gets a value.
+     *
+     * Reads from the first token after the type to the end of the definition: the next member at the
+     * same depth, the next action of an ALTER TABLE list, or the end of the body. Only the words at
+     * the definition's own depth count, so a `NOT NULL` inside a `CHECK (…)` or a word inside a
+     * default's expression says nothing about the column.
+     *
+     * Two spellings are read with the word before or after them, because the word alone would read
+     * the opposite: `DEFAULT NULL` gives no value, and the `DEFAULT` of `ON DELETE SET DEFAULT`
+     * belongs to a foreign key rather than to the column.
+     *
+     * @param  list<StatementToken>  $tokens
+     * @return array{0: bool, 1: bool} whether the column is nullable, and whether it has a value of its own
+     */
+    private function readColumnModifiers(array $tokens, int $index, int $count, int $depth, string $rawType): array
+    {
+        $nullable = true;
+        // A serial type's sequence is its default; the canonical type name reads it as an integer.
+        $hasDefault = preg_match('/^(?:small|big)?serial\b/i', $rawType) === 1;
+        $previous = null;
+
+        for ($at = $index; $at < $count; $at++) {
+            $token = $tokens[$at];
+
+            if ($token->depth < $depth || ($token->depth === $depth && $token->precededBy === ',')) {
+                break;
+            }
+
+            if ($token->depth !== $depth || $token->type !== TokenType::Keyword) {
+                continue;
+            }
+
+            $next = $tokens[$at + 1] ?? null;
+            $nextIs = static fn (string $word): bool => $next instanceof StatementToken && $next->depth === $depth && $next->type === TokenType::Keyword && $next->text === $word;
+
+            if (($token->text === 'NOT' && $nextIs('NULL')) || $token->text === 'PRIMARY') {
+                $nullable = false;
+            } elseif (($token->text === 'DEFAULT' && $previous !== 'SET' && ! $nextIs('NULL')) || in_array($token->text, ['GENERATED', 'AUTO_INCREMENT'], true)) {
+                $hasDefault = true;
+            }
+
+            $previous = $token->text;
+        }
+
+        return [$nullable, $hasDefault];
     }
 
     /**

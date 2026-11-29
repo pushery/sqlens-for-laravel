@@ -32,6 +32,8 @@ use Pushery\SQLens\Drivers\Pgsql\Rules\L4\EnumAddValueRule;
 use Pushery\SQLens\Drivers\Pgsql\Rules\L4\EnumValueRemovedRule;
 use Pushery\SQLens\Drivers\Pgsql\Rules\L4\ExpandWithoutContractRule;
 use Pushery\SQLens\Drivers\Pgsql\Rules\L4\IdentifierLengthRule;
+use Pushery\SQLens\Drivers\Pgsql\Rules\L4\NotNullWithoutDefaultRule;
+use Pushery\SQLens\Drivers\Pgsql\Rules\L4\RenameWithoutDeployWindowRule;
 use Pushery\SQLens\Drivers\Pgsql\Rules\L4\TypeNarrowingRule;
 use Pushery\SQLens\Drivers\Pgsql\Rules\L5\CollationVersionMismatchRule;
 use Pushery\SQLens\Drivers\Pgsql\Rules\L5\FloatForMoneyRule;
@@ -152,6 +154,8 @@ final readonly class PgsqlRuleSet
             new ConstraintValidationPendingRule($projectRoot),
             new ExpandWithoutContractRule($projectRoot),
             new DropWithoutDeployWindowRule($projectRoot),
+            new RenameWithoutDeployWindowRule($projectRoot),
+            new NotNullWithoutDefaultRule($projectRoot),
             new EnumAddValueRule($projectRoot),
             new IdentifierLengthRule($projectRoot),
             new EnumValueRemovedRule($projectRoot),

@@ -1795,6 +1795,28 @@
             "replaced_by": null
         },
         {
+            "id": "PG.L4.NOT_NULL_WITHOUT_DEFAULT",
+            "category": "safety",
+            "level": 4,
+            "severity": null,
+            "stability": "preview",
+            "message_prefix": "sqlens.lint",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-not-null-without-default/",
+            "deprecated_since": null,
+            "replaced_by": null
+        },
+        {
+            "id": "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW",
+            "category": "safety",
+            "level": 4,
+            "severity": null,
+            "stability": "preview",
+            "message_prefix": "sqlens.lint",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-rename-without-deploy-window/",
+            "deprecated_since": null,
+            "replaced_by": null
+        },
+        {
             "id": "PG.L4.TYPE_NARROWING",
             "category": "safety",
             "level": 4,
