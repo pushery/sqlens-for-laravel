@@ -112,6 +112,7 @@ use Pushery\SQLens\Drivers\Pgsql\Deploy\PostdeployInvalidIndexCheck;
 use Pushery\SQLens\Drivers\Pgsql\Deploy\PostdeployNotValidConstraintCheck;
 use Pushery\SQLens\Drivers\Pgsql\Deploy\ReplicationSlotCheck;
 use Pushery\SQLens\Drivers\Pgsql\Deploy\ServerSettingsCheck;
+use Pushery\SQLens\Drivers\Pgsql\Rules\L3\Support\ExpectedTimeouts;
 use Pushery\SQLens\Exceptions\InvalidGuardProfile;
 use Pushery\SQLens\Findings\CompositeCredentialRedactor;
 use Pushery\SQLens\Format\DialectResolver;
@@ -157,6 +158,7 @@ use Pushery\SQLens\Tools\Squawk\SquawkDeduplicator;
 use Pushery\SQLens\Tools\Squawk\SquawkFindingMapper;
 use Pushery\SQLens\Tools\Squawk\SquawkRuleMap;
 use Pushery\SQLens\Tools\Squawk\SquawkRunner;
+use Pushery\SQLens\Tools\Squawk\SquawkTimeoutDemands;
 use Pushery\SQLens\Tools\SystemProcessRunner;
 use Pushery\SQLens\Tools\ToolContributions;
 use Pushery\SQLens\Tools\ToolPositionMapper;
@@ -776,6 +778,7 @@ final class SQLensServiceProvider extends ServiceProvider
             /** @var Repository $config */
             $config = $app->make(Repository::class);
             $timeout = $config->get('sqlens.tools.squawk.timeout');
+            $expected = $config->get('sqlens.pgsql.expected_timeouts');
 
             return new SquawkContribution(
                 new SquawkRunner($app->make(ProcessRunner::class)),
@@ -786,6 +789,9 @@ final class SQLensServiceProvider extends ServiceProvider
                 // that hangs must cost a named undetermined, not the lint run it was helping.
                 is_int($timeout) && $timeout > 0 ? (float) $timeout : SquawkContribution::DEFAULT_TIMEOUT_SECONDS,
                 $config->get('sqlens.tools.squawk.fast_path') === true,
+                // The own timeout rules the project's list keeps quiet, read from the raw config as the
+                // driver registry reads it, so the tool's forms of that requirement stay quiet with them.
+                new SquawkTimeoutDemands($map, ($expected === null ? ExpectedTimeouts::all() : ExpectedTimeouts::fromConfig($expected))->quietRules()),
             );
         });
     }

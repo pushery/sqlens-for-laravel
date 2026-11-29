@@ -43,9 +43,11 @@ final readonly class Result
     ) {}
 
     /**
-     * Build the aggregate. Dedupe by (rule id, location) so a rule that ran in
-     * two suites contributes a single finding, then order deterministically by
-     * the location sort key, breaking ties by rule id — same state ⇒ same order.
+     * Build the aggregate. Dedupe by {@see Finding::identity()}, the rule, the location
+     * and the fix, so a rule that ran in two suites contributes a single finding while one
+     * rule that fired on two actions of a statement with two fixes stays two. Then order
+     * deterministically by the location sort key, breaking ties by rule id — same state ⇒
+     * same order.
      *
      * Suppressed findings are held SEPARATELY, never mixed into the list the
      * gates read: a suppressed finding must not break a build, and must not read
@@ -58,12 +60,7 @@ final readonly class Result
      */
     public static function of(iterable $findings, array $suppressed = [], array $staleBaselineEntries = [], array $unusedIgnoreRules = []): self
     {
-        $deduped = [];
-        foreach ($findings as $finding) {
-            $deduped[$finding->ruleId.'@'.$finding->location->sortKey()] ??= $finding;
-        }
-
-        $ordered = array_values($deduped);
+        $ordered = self::dedupe($findings);
         usort(
             $ordered,
             static fn (Finding $a, Finding $b): int => [$a->location->sortKey(), $a->ruleId]
@@ -71,6 +68,26 @@ final readonly class Result
         );
 
         return new self($ordered, $suppressed, $staleBaselineEntries, $unusedIgnoreRules);
+    }
+
+    /**
+     * The findings with each one kept once: the first of those that share an identity.
+     *
+     * A lint run numbers its suppression candidates over this list too, so a baseline written
+     * from a result and the run that reads it count the same findings.
+     *
+     * @param  iterable<Finding>  $findings
+     * @return list<Finding>
+     */
+    public static function dedupe(iterable $findings): array
+    {
+        $deduped = [];
+
+        foreach ($findings as $finding) {
+            $deduped[$finding->identity()] ??= $finding;
+        }
+
+        return array_values($deduped);
     }
 
     /**

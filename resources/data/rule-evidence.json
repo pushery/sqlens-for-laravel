@@ -884,6 +884,22 @@
                 "note": "The lexical-structure chapter gives the identifier limit as NAMEDATALEN-1 = 63 BYTES, and states that longer names are truncated rather than rejected. Both halves are the rule: the unit is bytes, which is why a character count is wrong for multi-byte names, and the truncation is silent, which is why nothing downstream ever notices."
             }
         ],
+        "PG.L4.NOT_NULL_WITHOUT_DEFAULT": [
+            {
+                "type": "doc",
+                "url": "https://www.postgresql.org/docs/18/sql-altertable.html",
+                "applies_to": "PostgreSQL 18",
+                "note": "A column added with no constraint takes NULL as its default, and SET NOT NULL may only be applied to a column none of whose rows holds NULL. A column that refuses NULL and has no default therefore fails every INSERT that leaves it out, with not_null_violation (23502), and the previous release, which does not know the column, leaves it out of every INSERT it runs between migrate and the switch. A default, or SET NOT NULL in a later deploy after the release that writes the column, keeps both releases working. SQLens reads only the SQL and cannot see whether the old code is gone, so this is a heuristic prompt, not a proof."
+            }
+        ],
+        "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW": [
+            {
+                "type": "doc",
+                "url": "https://www.postgresql.org/docs/18/sql-altertable.html",
+                "applies_to": "PostgreSQL 18",
+                "note": "The RENAME forms change the name of a table or a column and have no effect on the stored data, so they cost PostgreSQL almost nothing. Any application instance still running the previous release, which still selects and writes under the old name, starts failing the moment the migration commits, and stays broken until every old instance is replaced. The safe sequence for a column is expand/contract: add the new column, ship a release that writes both and reads the new one, and drop the old column in a later deploy. SQLens reads only the SQL and cannot see whether the old code is gone, so this is a heuristic prompt, not a proof."
+            }
+        ],
         "PG.L4.TYPE_NARROWING": [
             {
                 "type": "doc",

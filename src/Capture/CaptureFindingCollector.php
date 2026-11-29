@@ -157,10 +157,11 @@ final readonly class CaptureFindingCollector
                             }
 
                             $remediation = $this->remediationFor($rule, $subject);
-                            $fix = $remediation instanceof RemediationPayload ? json_encode($remediation->toArray(), JSON_THROW_ON_ERROR) : '';
 
                             foreach ($judged as $finding) {
-                                $identity = $finding->ruleId."\x1f".$finding->message."\x1f".$finding->location->sortKey()."\x1f".$fix;
+                                // The identity the result dedupes by as well, so what this keeps apart
+                                // stays apart in the report and in a baseline written from it.
+                                $identity = Finding::identityOf($finding->ruleId, $finding->location, $remediation);
 
                                 if (isset($reported[$identity])) {
                                     continue;

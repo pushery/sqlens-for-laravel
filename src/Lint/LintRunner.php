@@ -745,7 +745,10 @@ final readonly class LintRunner implements LintRuns
         $existingMigrations = $this->existingMigrations($migrationPaths);
 
         $suppression = $this->suppressionResolver($applyBaseline)->resolve(
-            $this->candidates($findings, $run, $subjectContext),
+            // Deduplicated as the result is, so the candidates are numbered over the findings a
+            // baseline written from a result holds. Two findings the result keeps as one would
+            // number 0 and 1 here, and the second would stand over a baseline that holds the first.
+            $this->candidates(Result::dedupe($findings), $run, $subjectContext),
             Suite::Lint,
             $unverifiable,
             $crossSuiteFindings,

@@ -2,6 +2,32 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.0] - 2026-11-29
+
+### ✨ Added
+
+- **`PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW` reports a rename of a table or a column that the previous release may still use.** `Schema::rename()` and `renameColumn()` take effect on commit, while the release before serves traffic under the old name, between `migrate` and the switch and for as long as a failed step after `migrate` keeps it live. The finding names the expand/contract sequence. A table the same migration creates, a column it adds before it renames it, and `RENAME CONSTRAINT` stay silent.
+
+  **Upgrade:** nothing to do. The rule starts in preview, and a project asks for it with `sqlens.stability`.
+
+- **`PG.L4.NOT_NULL_WITHOUT_DEFAULT` reports a column that refuses NULL while nothing gives the previous release's rows a value.** An `ADD COLUMN … NOT NULL` with no default on a table an earlier migration created, a `SET NOT NULL` on a column that took NULL with no default left, and a `DROP DEFAULT` on a column that still refuses NULL each make every `INSERT` of the release before fail with `23502` while it still serves traffic. The last two are read against what the column was in the migrations before, so a restatement by `->change()` stays silent, and a `->change()` that loses a column's default is reported. **The shipped registry holds 264 entries**, two more than 0.36.0: these two rules. By category: **161 safety**, 59 security, 19 idiom, 15 performance, 7 convention and 3 privacy. By maturity: 255 stable, **6 preview**, 3 experimental. **183** answer to the level gate; the other 81 carry a severity, unchanged at 7 critical, 33 high, 29 medium, 8 low and 4 info. Both rules carry the `downtime_class` `online`, so 67 entries carry one, split 43 online, 20 blocking and 4 rewrite.
+
+  **Upgrade:** nothing to do. The rule starts in preview, and a project asks for it with `sqlens.stability`.
+
+### 🐛 Fixed
+
+- **A baseline holds both findings of one rule that a statement draws on two of its actions.** An `ALTER TABLE` that adds two constraints without `NOT VALID` draws `PG.L2.CONSTRAINT_NOT_VALIDATED` once for each, with a fix that names its own constraint. The result folded the two into one because they share a rule and a statement, so the report showed only the first, `sqlens:baseline` wrote one entry, and `sqlens:lint` with that baseline still reported the second. The result now tells findings apart by their fix as well, and the run numbers its baseline candidates over the same list. A rule that two suites report at one place stays one finding.
+
+  **Upgrade:** a baseline written before holds only the first finding of such a statement, and the run reports the second one. `php artisan sqlens:baseline --update` adds it.
+
+- **`pgsql.expected_timeouts` holds for the timeout rules of squawk as well.** With squawk on the path, `require-lock-timeout`, `require-statement-timeout` and the combined `require-timeout-settings` reported a missing timeout on every migration that takes a lock, even where the project had declared that it sets its timeouts another way and SQLens' own two rules stayed quiet. Each form now reports only while the project asks for the timeout it demands, and the combined form only while it asks for both.
+
+  **Upgrade:** a project that silenced these rules in `sqlens.ignore` because its list leaves the timeout out can remove those entries. The run now reports them as unused.
+
+### 📚 Documentation
+
+- **The drop rules no longer show a rename as the safe form of a drop.** The preferred example of `PG.L4.DROP_WITHOUT_DEPLOY_WINDOW` is the drop itself, run after a release that stopped reading the table and annotated `#[SqlensAllowDestructive]`, because a rename breaks the reading release as the drop would. The pages of `PG.L1.DROP_TABLE` and `PG.L1.DROP_COLUMN` say that level 4 asks about the rename they suggest.
+
 ## [0.36.0] - 2026-11-28
 
 ### ✨ Added
@@ -1849,7 +1875,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.35.2...v0.36.0
 [0.35.2]: https://github.com/pushery/sqlens-for-laravel/compare/v0.35.1...v0.35.2
 [0.35.1]: https://github.com/pushery/sqlens-for-laravel/compare/v0.35.0...v0.35.1
