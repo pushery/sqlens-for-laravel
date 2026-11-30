@@ -181,6 +181,15 @@ final readonly class PreScanGate implements Captor
             $captured,
         );
 
+        // And onto the migrations this gate kept from running, where the parse is all there is: their
+        // statements were never captured, so what up() creates is known only from here.
+        $flagged = array_map(
+            static fn (CaptureResult $result): CaptureResult => isset($foundSubjects[$result->file])
+                ? $result->withFoundSubjects($foundSubjects[$result->file])
+                : $result,
+            $flagged,
+        );
+
         $downLegs = $this->captureDownLeg($clean, $section);
 
         $captured = array_map(

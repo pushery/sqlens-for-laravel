@@ -403,6 +403,18 @@ than the newest `## [x.y.z]` heading in `CHANGELOG.md`, so a release cut that sk
 step fails there, before its gate runs, instead of leaving the comparison to measure
 against an older release. A test holds the same line in the gate.
 
+The start page is the second release act. It shows a lint run whose header names the
+version that drew it, so the release redraws it once the changelog heading is written:
+
+```bash
+composer docs:samples
+```
+
+The command writes the picture and the header line of both copies of the start page.
+Commit the result with the release. `composer release:verify` runs
+`composer start-page:check`, which refuses a tree whose start page shows the lint run of
+another version than the newest `## [x.y.z]` heading in `CHANGELOG.md`.
+
 ## Fixture pairs
 
 Every rule is held by a **pair**: a migration that must make it fire and one that must

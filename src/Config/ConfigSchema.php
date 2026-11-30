@@ -53,6 +53,7 @@ final readonly class ConfigSchema
         'connection',
         'host',
         'migration_paths',
+        'lint_paths',
         'level',
         'categories',
         'stability',
@@ -432,6 +433,8 @@ final readonly class ConfigSchema
             'host' => 'a host name from the connection\'s read list or null (null = decide per run; SQLens refuses to pick when the connection offers several)',
             'migration_paths' => "a list of repo-relative migration paths to lint; empty means the application's registered paths",
             'migration_paths-item' => 'a repo-relative migration path (absolute paths are not portable across machines)',
+            'lint_paths' => 'a list of repo-relative migration paths only sqlens:lint and sqlens:baseline read; empty means migration_paths',
+            'lint_paths-item' => 'a repo-relative migration path (absolute paths are not portable across machines)',
             'level' => 'an integer between 0 and 9 (the cumulative strictness level)',
             'categories' => 'a list of categories to scope the run to; empty means all',
             'stability' => 'a list of maturity tiers to admit beyond stable; empty means stable only',
@@ -732,6 +735,14 @@ final readonly class ConfigSchema
                 'migration_paths',
                 fn (string $item): bool => $item !== '' && ! $this->isAbsolutePath($item),
                 'migration_paths-item',
+            ),
+            // The same rule for the paths only the lint commands read.
+            'lint_paths' => $this->listOfStrings(
+                $path,
+                $value,
+                'lint_paths',
+                fn (string $item): bool => $item !== '' && ! $this->isAbsolutePath($item),
+                'lint_paths-item',
             ),
             // null is the shipped value and means "nobody chose": a configured name outranks every
             // command's own default, so shipping one made `sqlens:predeploy` run as `local` in every

@@ -11,6 +11,7 @@ use Pushery\SQLens\Catalog\Statistics\StatisticsRequest;
 use Pushery\SQLens\Catalog\Statistics\StatisticsSnapshot;
 use Pushery\SQLens\Categories\Category;
 use Pushery\SQLens\Contracts\PreflightCheck;
+use Pushery\SQLens\Contracts\ReadsMissingTables;
 use Pushery\SQLens\Contracts\StatisticsReader;
 use Pushery\SQLens\Deploy\CheckResult;
 use Pushery\SQLens\Deploy\DeployNotice;
@@ -146,6 +147,8 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
             }
         }
 
+        $unmeasured = array_values(array_diff($unmeasured, $this->missingAndCreated($context, $unmeasured)));
+
         if ($unmeasured !== []) {
             return CheckResult::undetermined(
                 self::ID,
@@ -260,6 +263,34 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
         }
 
         return $created;
+    }
+
+    /**
+     * The unmeasured tables a migration the pre-scan kept from running creates from a column list,
+     * and which the catalog shows missing before the deploy.
+     *
+     * Its statements never reached this batch, so no `CREATE TABLE` says the table starts empty;
+     * the parse does. Behind a guard the create runs only where the table is missing, and a table
+     * that is there already holds whatever it holds, so only a missing one counts as empty. Only a
+     * reader that can tell a missing table from one it may not see is asked, and a reading that
+     * fails proves nothing.
+     *
+     * @param  list<string>  $unmeasured
+     * @return list<string>
+     */
+    private function missingAndCreated(PreflightContext $context, array $unmeasured): array
+    {
+        $candidates = array_values(array_intersect($unmeasured, $context->pending->createdUncaptured));
+
+        if ($candidates === [] || ! $context->statistics instanceof ReadsMissingTables) {
+            return [];
+        }
+
+        try {
+            return $context->statistics->missingTables($candidates);
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     /**

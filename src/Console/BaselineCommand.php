@@ -17,6 +17,7 @@ use Pushery\SQLens\Findings\Outcome;
 use Pushery\SQLens\Findings\Result;
 use Pushery\SQLens\Format\SafeFileWriter;
 use Pushery\SQLens\Lint\LintOutcome;
+use Pushery\SQLens\Lint\LintPaths;
 use Pushery\SQLens\Lint\LintRunner;
 use Pushery\SQLens\Reporting\Baseline\BaselineEntry;
 use Pushery\SQLens\Reporting\Baseline\BaselineFile;
@@ -107,7 +108,7 @@ final class BaselineCommand extends Command
         // finding, not the ones the previous baseline already accepted (which would make
         // a second run freeze an empty file). Config and annotation suppression still
         // apply: a finding handled by those needs no baselining.
-        $outcome = $runner->run(is_string($connection) ? $connection : null, $this->migrationPaths(), CaptureMode::Pretend, applyBaseline: false);
+        $outcome = $runner->run(is_string($connection) ? $connection : null, $this->migrationPaths($config), CaptureMode::Pretend, applyBaseline: false);
 
         // An unsupported engine linted nothing, so there is nothing to baseline —
         // the same named misconfiguration the lint command returns.
@@ -296,23 +297,21 @@ final class BaselineCommand extends Command
     }
 
     /**
-     * The migration paths to lint: the repeated `--path` options, or null (the
-     * runner's default — the application's registered migration paths).
+     * The migration paths to lint: the repeated `--path` options, else `sqlens.lint_paths`, else
+     * null (the runner's default), in the one order `LintPaths` keeps for this command and
+     * `sqlens:lint`. A baseline written over other paths than the lint run reads would freeze
+     * findings the run never sees, or miss the ones it reports.
      *
      * @return list<string>|null
      */
-    private function migrationPaths(): ?array
+    private function migrationPaths(Repository $config): ?array
     {
-        $paths = $this->option('path');
-
         // No `is_array()` guard: the option is declared `--path=*`, so Symfony hands back an
         // array or nothing else. A check PHPStan can prove always true is a branch no test can
         // reach and no reader can trust — it reads as defensiveness while defending nothing.
-        if ($paths === []) {
-            return null;
-        }
+        $paths = array_values(array_filter($this->option('path'), is_string(...)));
 
-        return array_values(array_filter($paths, is_string(...)));
+        return new LintPaths($config)->for($paths);
     }
 
     /**

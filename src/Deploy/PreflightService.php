@@ -163,6 +163,7 @@ final readonly class PreflightService implements PreflightRuns
                 statements: $lint->pendingStatements,
                 statementsComplete: $lint->pendingStatementsComplete,
                 declaredPrivileges: $lint->pendingDoBlockPrivileges,
+                createdUncaptured: $lint->pendingCreatedUncaptured,
             ),
             profile: $profileName,
             deadlineAt: $startedAt + ($budget * 1_000_000),

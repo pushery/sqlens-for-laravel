@@ -16,6 +16,7 @@ use Pushery\SQLens\Drivers\DriverResolutionFailure;
 use Pushery\SQLens\Drivers\EffectiveConnectionConfig;
 use Pushery\SQLens\Drivers\UnsupportedDriverMessage;
 use Pushery\SQLens\Exceptions\UnknownReporterFormat;
+use Pushery\SQLens\Lint\LintPaths;
 use Pushery\SQLens\Lint\LintRunner;
 use Pushery\SQLens\Lint\ShadowClearance;
 use Pushery\SQLens\Reporting\Console\ConsoleReporter;
@@ -279,7 +280,7 @@ final class LintCommand extends Command
 
         $outcome = $runner->run(
             is_string($connection) ? $connection : null,
-            $this->migrationPaths(),
+            $this->migrationPaths($config),
             $shadow ? CaptureMode::Shadow : CaptureMode::Pretend,
             is_string($assume) && $assume !== '' ? $assume : null,
             $level,
@@ -391,23 +392,20 @@ final class LintCommand extends Command
     }
 
     /**
-     * The migration paths to lint: the repeated `--path` options, or null (the
-     * runner's default) when none are given. Null is not an empty list — an empty
-     * list means "explicitly no paths" and skips; null means "the app's defaults".
+     * The migration paths to lint: the repeated `--path` options, else `sqlens.lint_paths`, else
+     * null (the runner's default), in the one order `LintPaths` keeps for this command and
+     * `sqlens:baseline`. Null is not an empty list — an empty list means "explicitly no paths"
+     * and skips; null means "the app's defaults".
      *
      * @return list<string>|null
      */
-    private function migrationPaths(): ?array
+    private function migrationPaths(Repository $config): ?array
     {
-        $paths = $this->option('path');
-
         // No `is_array()` guard: the option is declared `--path=*`, so Symfony hands back an
         // array or nothing else. A check PHPStan can prove always true is a branch no test can
         // reach and no reader can trust — it reads as defensiveness while defending nothing.
-        if ($paths === []) {
-            return null;
-        }
+        $paths = array_values(array_filter($this->option('path'), is_string(...)));
 
-        return array_values(array_filter($paths, is_string(...)));
+        return new LintPaths($config)->for($paths);
     }
 }
