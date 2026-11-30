@@ -112,6 +112,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Lint paths
+    |--------------------------------------------------------------------------
+    |
+    | Migration paths only sqlens:lint and sqlens:baseline read, as repo-relative
+    | paths. A path listed here is linted, and --file accepts a file under it, while
+    | every other command, the deploy checks among them, and the MCP tools keep
+    | reading migration_paths. That is the place for migrations the application runs
+    | against other databases with their own --path, such as the migrations of a
+    | tenant: the gate lints them, and no deploy check counts them as pending
+    | against the central database. The order for the two commands is --path (per
+    | run) over this list over migration_paths over the registered paths. Empty
+    | leaves them on migration_paths.
+    |
+    */
+
+    'lint_paths' => [],
+
+    /*
+    |--------------------------------------------------------------------------
     | Level
     |--------------------------------------------------------------------------
     |

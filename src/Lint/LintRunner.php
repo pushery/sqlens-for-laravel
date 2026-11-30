@@ -95,6 +95,7 @@ use Pushery\SQLens\Rules\Suite;
 use Pushery\SQLens\Rules\VersionRuleGate;
 use Pushery\SQLens\ServerVersion;
 use Pushery\SQLens\Subjects\CaptureMode;
+use Pushery\SQLens\Subjects\FoundSubjects;
 use Pushery\SQLens\Subjects\SubjectContext;
 use Pushery\SQLens\Today;
 use Pushery\SQLens\Tools\MissingToolNotice;
@@ -593,6 +594,7 @@ final readonly class LintRunner implements LintRuns
         }
 
         $pendingStatementsComplete = array_all($pendingFiles, static fn (string $file): bool => isset($capturedUp[$file]));
+        $pendingCreatedUncaptured = $this->createdUncaptured($run);
         $pendingDoBlockPrivileges = $this->declaredDoBlockPrivileges($run);
         $findings = $this->collector()->collect($run, $activeRules, $subjectContext, $this->projectRoot());
 
@@ -793,7 +795,35 @@ final readonly class LintRunner implements LintRuns
             unreadMigrations: array_values(array_diff($existingMigrations, $readMigrations)),
             shadowNotes: $noteRecorder->notes(),
             pendingDoBlockPrivileges: $pendingDoBlockPrivileges,
+            pendingCreatedUncaptured: $pendingCreatedUncaptured,
         );
+    }
+
+    /**
+     * The tables the `up()` of a migration the pre-scan kept from running creates from a column
+     * list, read from its parse, lower-cased, sorted and each once.
+     *
+     * Only those: a migration on a connection of its own is undetermined too, and what it creates
+     * lands in another database.
+     *
+     * @return list<string>
+     */
+    private function createdUncaptured(CaptureRun $run): array
+    {
+        $created = [];
+
+        foreach ($run->results as $result) {
+            if ($result->section === CaptureSection::Up
+                && $result->reason === UndeterminedReason::PreScanFlagged
+                && $result->foundSubjects instanceof FoundSubjects) {
+                array_push($created, ...$result->foundSubjects->created);
+            }
+        }
+
+        $created = array_values(array_unique($created));
+        sort($created, SORT_STRING);
+
+        return $created;
     }
 
     /**

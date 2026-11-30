@@ -19,6 +19,7 @@ use Pushery\SQLens\Catalog\Statistics\StatisticsRequest;
 use Pushery\SQLens\Catalog\Statistics\StatisticsSnapshot;
 use Pushery\SQLens\Catalog\Statistics\StorageHeadroom;
 use Pushery\SQLens\Catalog\Statistics\TableStatistics;
+use Pushery\SQLens\Contracts\ReadsMissingTables;
 use Pushery\SQLens\Contracts\StatisticsReader;
 use Pushery\SQLens\Drivers\Pgsql\Canonical\PgsqlCanonicalization;
 use Pushery\SQLens\Subjects\SchemaObjectType;
@@ -63,7 +64,7 @@ use Throwable;
  * the headroom reading carries a named skip and the snapshot goes partial. The escalation that
  * consumes this has to see the absence rather than a quiet zero.
  */
-final readonly class PgsqlStatisticsReader implements StatisticsReader
+final readonly class PgsqlStatisticsReader implements ReadsMissingTables, StatisticsReader
 {
     public function __construct(private ReaderSession $session) {}
 
@@ -101,6 +102,58 @@ final readonly class PgsqlStatisticsReader implements StatisticsReader
         $tables = $this->tablesFrom($request, $rows, $indexRows, $skips);
 
         return new StatisticsSnapshot($request, $tables, $this->headroom($session, $skips), $skips);
+    }
+
+    /**
+     * The bare names among these that no relation answers to on the application's path.
+     *
+     * `pg_class` lists every relation to every role, so a name no schema on that path holds is a
+     * table that is missing, not one this role may not see. A qualified name, or one the parse
+     * cannot read, is left out: the answer is about bare names, the form a migration almost always
+     * writes, and each is resolved the way {@see ApplicationSearchPath::regclass()} resolves it.
+     *
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    #[RawSql(reason: 'a catalog lookup through to_regclass() on the application path; the schema builder has no verb for it, and each bound value is a name a migration wrote')]
+    public function missingTables(array $names): array
+    {
+        $bare = [];
+
+        foreach ($names as $name) {
+            $parsed = Identifier::parse($name, new PgsqlCanonicalization);
+
+            if ($parsed instanceof Identifier && ! $parsed->wasSchemaQualified()) {
+                $bare[] = [$name, $parsed->catalogName(new PgsqlCanonicalization)];
+            }
+        }
+
+        if ($bare === []) {
+            return [];
+        }
+
+        $found = $this->session->read(static function (Connection $db) use ($bare): array {
+            $present = [];
+
+            foreach ($bare as $index => [, $catalogName]) {
+                $present[$index] = $db->select(
+                    'select 1 as present where '.ApplicationSearchPath::regclass().' is not null',
+                    ApplicationSearchPath::regclassBindings($catalogName),
+                ) !== [];
+            }
+
+            return $present;
+        });
+
+        $missing = [];
+
+        foreach ($bare as $index => [$name]) {
+            if (($found[$index] ?? true) === false) {
+                $missing[] = $name;
+            }
+        }
+
+        return $missing;
     }
 
     /**

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Pushery\SQLens\Capture\PreScan;
 
+use Illuminate\Support\Facades\Schema;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\ArrayItem;
 use PhpParser\Node\Expr\Array_;
+use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\ClassMethod;
@@ -21,7 +24,7 @@ use Pushery\SQLens\Subjects\FoundSubjects;
 
 /**
  * Reads {@see FoundSubjects} off a parsed migration: the tables and columns `up()` asks about in a
- * guard, and whether `down()` can throw.
+ * guard, the tables it creates from a column list, and whether `down()` can throw.
  *
  * A question counts where it decides a branch, the reading {@see SchemaIntrospectionGuardDetector}
  * makes, so a guard whose answer reaches the branch through a variable or a helper's return counts
@@ -52,9 +55,20 @@ final readonly class FoundSubjectsReader
         }
 
         $asked = [];
+        $created = [];
 
         foreach ($migration->calls() as $call) {
-            if (! $call['context']->insideCondition || ! in_array($call['scope'], $up, true)) {
+            if (! in_array($call['scope'], $up, true)) {
+                continue;
+            }
+
+            // Inside a condition or not: a guard decides whether the create runs, and a reader that
+            // takes the table for empty asks whether it is missing before it does.
+            if ($call['target']->targets(Schema::class, 'create')) {
+                array_push($created, ...$this->createdBy($call['node']));
+            }
+
+            if (! $call['context']->insideCondition) {
                 continue;
             }
 
@@ -67,8 +81,30 @@ final readonly class FoundSubjectsReader
 
         $asked = array_values(array_unique($asked));
         sort($asked, SORT_STRING);
+        $created = array_values(array_unique($created));
+        sort($created, SORT_STRING);
 
-        return new FoundSubjects($asked, $this->canThrow($migration, $down));
+        return new FoundSubjects($asked, $this->canThrow($migration, $down), $created);
+    }
+
+    /**
+     * The table a `Schema::create()` call builds from a column list, where a literal names it and a
+     * closure defines it. Nothing for a name the parse cannot read, and nothing without a closure:
+     * a callable held in a variable could come from anywhere, and the parse cannot see what it does.
+     *
+     * @return list<string>
+     */
+    private function createdBy(Node $call): array
+    {
+        $arguments = $call instanceof CallLike && ! $call->isFirstClassCallable() ? $call->getArgs() : [];
+        $table = $this->literalsAt($arguments, 0)[0] ?? null;
+        $blueprint = $arguments[1] ?? null;
+
+        if ($table === null || ! $blueprint instanceof Arg) {
+            return [];
+        }
+
+        return $blueprint->value instanceof Closure || $blueprint->value instanceof ArrowFunction ? [$table] : [];
     }
 
     /**

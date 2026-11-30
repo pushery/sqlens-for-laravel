@@ -2,6 +2,22 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.38.0] - 2026-11-30
+
+### ✨ Added
+
+- **`sqlens.lint_paths` names migration paths only `sqlens:lint` and `sqlens:baseline` read.** A tenant's migrations run against each tenant's database with their own `--path`, so listing them in `sqlens.migration_paths` made `sqlens:predeploy` count every one of them as pending against the central database. Listed in `lint_paths`, they are linted and baselined, and `--file` accepts a file under them, while the deploy checks and the MCP tools keep reading `migration_paths`. For the two commands the order is `--path`, then `lint_paths`, then `migration_paths`, then the registered paths.
+
+  **Upgrade:** nothing to do. The key ships empty, and an empty list leaves both commands on `migration_paths`.
+
+### 🐛 Fixed
+
+- **`DEPLOY.PREFLIGHT.DISK_HEADROOM` no longer stops a deploy over a table a guarded migration of the same deploy creates.** A migration whose `Schema::create()` stands behind a guard such as `Schema::hasTable()` does not run in pretend mode, so its `CREATE TABLE` never reached the check, and a later `ALTER TABLE` of the same pending batch left the table, missing before the deploy, as an object that reported no size: `undetermined` with `object_statistics_unread`, which a fail-closed preflight stops on. On PostgreSQL such a table now counts as empty where the migration builds it with `Schema::create()` and a closure and the catalog shows it missing. A table that is there already, one a guarded migration fills from a query, and every such table on MySQL, where a missing table and one the connecting role may not see look the same, stay unmeasured.
+
+### 📚 Documentation
+
+- **The `migration_paths` example on the lint page names repo-relative paths.** It used `database_path()`, whose absolute paths the config validator reports, and it listed the migrations of a tenant, which belong in `lint_paths`.
+
 ## [0.37.0] - 2026-11-29
 
 ### ✨ Added
@@ -1875,7 +1891,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.35.2...v0.36.0
 [0.35.2]: https://github.com/pushery/sqlens-for-laravel/compare/v0.35.1...v0.35.2

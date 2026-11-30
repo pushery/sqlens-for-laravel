@@ -130,6 +130,17 @@ final readonly class LintOutcome
          * @var WeakMap<CapturedStatement, list<PrivilegeRequirement>>|null
          */
         public ?WeakMap $pendingDoBlockPrivileges = null,
+        /**
+         * The tables a pending migration the pre-scan kept from running creates with
+         * `Schema::create()` and a column list, read from its parse, lower-cased and sorted.
+         *
+         * None of that migration's statements is among {@see self::$pendingStatements}, so a caller
+         * asking whether a table starts empty finds no `CREATE TABLE` for these. Behind a guard the
+         * create runs only where the table is missing, so a caller asks that as well.
+         *
+         * @var list<string>
+         */
+        public array $pendingCreatedUncaptured = [],
     ) {}
 
     /**
