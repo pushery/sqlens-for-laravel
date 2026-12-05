@@ -46,6 +46,23 @@ final readonly class LongRunningSession
          * @var array<string, LockMode|null>
          */
         public array $heldModes = [],
+        /**
+         * Whether the session belongs to the database the reading was taken in, or null where the
+         * reader cannot tell.
+         *
+         * A session of another database on the same server holds no lock on this database's tables,
+         * and an online index build here does not wait for it.
+         */
+        public ?bool $inThisDatabase = null,
+        /**
+         * Whether the session holds back its database's oldest transaction horizon with a snapshot
+         * or a transaction id of its own, or null where the reader cannot tell.
+         *
+         * An `idle` session outside a transaction holds neither. Its duration counts from the start
+         * of its last query, which ended long ago, so it passes the threshold while nothing waits
+         * for it.
+         */
+        public ?bool $holdsBackTheHorizon = null,
     ) {}
 
     /** The stable sort key — longest first is a REPORTING choice, so ordering here stays by name. */

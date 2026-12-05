@@ -841,6 +841,11 @@ final readonly class StatementClassifier implements CanonicalizationStage
      * the opposite: `DEFAULT NULL` gives no value, and the `DEFAULT` of `ON DELETE SET DEFAULT`
      * belongs to a foreign key rather than to the column.
      *
+     * A bare `AS` is a generated column. MySQL lets `GENERATED ALWAYS` be left out, and that is the
+     * form Laravel's `virtualAs()` and `storedAs()` write: `total int as (price * qty) stored`. The
+     * server computes the value, so a row never supplies one. On PostgreSQL `AS` stands in a column
+     * definition only after `GENERATED`, which already reads as a value of its own.
+     *
      * @param  list<StatementToken>  $tokens
      * @return array{0: bool, 1: bool} whether the column is nullable, and whether it has a value of its own
      */
@@ -867,7 +872,7 @@ final readonly class StatementClassifier implements CanonicalizationStage
 
             if (($token->text === 'NOT' && $nextIs('NULL')) || $token->text === 'PRIMARY') {
                 $nullable = false;
-            } elseif (($token->text === 'DEFAULT' && $previous !== 'SET' && ! $nextIs('NULL')) || in_array($token->text, ['GENERATED', 'AUTO_INCREMENT'], true)) {
+            } elseif (($token->text === 'DEFAULT' && $previous !== 'SET' && ! $nextIs('NULL')) || in_array($token->text, ['GENERATED', 'AUTO_INCREMENT', 'AS'], true)) {
                 $hasDefault = true;
             }
 

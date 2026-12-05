@@ -2,6 +2,22 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.39.0] - 2026-12-05
+
+### ✨ Added
+
+- **`MY.L4.RENAME_WITHOUT_DEPLOY_WINDOW` reports a rename of a table or a column on MySQL that the previous release may still use.** `Schema::rename()`, `ALTER TABLE … RENAME TO` and `renameColumn()` take effect the moment their statement runs, while the release before serves traffic under the old name, between `migrate` and the switch and for as long as a failed step after `migrate` keeps it live. The finding names the expand/contract sequence for a column, and for a table a view under the old name, which MySQL lets the old release read and write. A table the same migration creates, a column it adds before it renames it, and `renameIndex()` stay silent.
+
+  **Upgrade:** nothing to do. The rule starts in preview, and a project asks for it with `sqlens.stability`.
+
+- **`MY.L4.NOT_NULL_WITHOUT_DEFAULT` reports a column on MySQL that the previous release may leave out of its inserts.** A column added `NOT NULL` with no default, a `MODIFY` that makes a column refuse NULL without one, and a `MODIFY` or `ALTER COLUMN … DROP DEFAULT` that takes the default from a column that refuses NULL each fail every `INSERT` of the release before that leaves the column out, with `1364` under the strict mode Laravel sets. The last two are read against what the earlier migrations of the run say the column was, so a `->change()` that only restates it stays silent, and so does a `--file` run. A `MODIFY` of several columns, which one `Schema::table()` with several `->change()` writes, is read column by column. **The shipped registry holds 266 entries**, two more than 0.38.0: this rule and the rename rule above. By category: **163 safety**, 59 security, 19 idiom, 15 performance, 7 convention and 3 privacy. By maturity: 255 stable, **8 preview**, 3 experimental. **185** answer to the level gate; the other 81 carry a severity, unchanged at 7 critical, 33 high, 29 medium, 8 low and 4 info. Both rules carry the `downtime_class` `online`, so 69 entries carry one, split 45 online, 20 blocking and 4 rewrite.
+
+  **Upgrade:** nothing to do. The rule starts in preview, and a project asks for it with `sqlens.stability`.
+
+### 🐛 Fixed
+
+- **`DEPLOY.PREFLIGHT.CONCURRENT_INDEX_BLOCKER` no longer stops a deploy over idle connections and sessions of other databases.** It counted every session on the server whose transaction, or else whose last query, had started longer ago than the threshold, so on a server shared by several sites an idle connection of a pool or of another site stopped every deploy that builds an index concurrently. It counts the sessions such a build waits for now: those of the connection's own database that hold a snapshot or a transaction id. A session whose database or snapshot the reading cannot establish still counts. `DEPLOY.PREFLIGHT.LOCK_BLOCKER` leaves out sessions of other databases as well, since a database created from a template shares its relation ids and a lock taken there could read like one on a table here.
+
 ## [0.38.0] - 2026-11-30
 
 ### ✨ Added
@@ -1891,7 +1907,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.35.2...v0.36.0

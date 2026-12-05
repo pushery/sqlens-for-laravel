@@ -701,11 +701,17 @@ final class MysqlCanonicalization implements DeclaresReservedWords, DriverCanoni
                 // The manual allows `COLUMN` after either keyword, and hand-written SQL usually
                 // writes it, so the spelled-out forms come first: the plain ones would read `COLUMN`
                 // as the column's name.
+                //
+                // MODIFY carries the column's whole new definition, read like an added column's: the
+                // type, whether it takes NULL and whether a row that leaves it out gets a value. A rule
+                // holds that against what the run says the column was before. CHANGE carries none,
+                // because its type follows the NEW name, which is no target of the signature.
                 new StatementSignature(StatementKind::AlterColumn, [
                     SignatureElement::keyword('ALTER'), SignatureElement::keyword('TABLE'),
                     SignatureElement::optionalModifiers(), SignatureElement::target($table),
                     SignatureElement::keyword('MODIFY'), SignatureElement::keyword('COLUMN'),
                     SignatureElement::optionalModifiers(), SignatureElement::target($column),
+                    SignatureElement::trailingColumnType(self::COLUMN_TYPE_TERMINATORS),
                 ]),
                 new StatementSignature(StatementKind::AlterColumn, [
                     SignatureElement::keyword('ALTER'), SignatureElement::keyword('TABLE'),
@@ -718,6 +724,7 @@ final class MysqlCanonicalization implements DeclaresReservedWords, DriverCanoni
                     SignatureElement::optionalModifiers(), SignatureElement::target($table),
                     SignatureElement::keyword('MODIFY'), SignatureElement::optionalModifiers(),
                     SignatureElement::target($column),
+                    SignatureElement::trailingColumnType(self::COLUMN_TYPE_TERMINATORS),
                 ]),
                 new StatementSignature(StatementKind::AlterColumn, [
                     SignatureElement::keyword('ALTER'), SignatureElement::keyword('TABLE'),

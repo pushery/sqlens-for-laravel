@@ -141,6 +141,18 @@
             "note": "Nothing here is over 64 characters. The table is 32 characters and the two columns 25 and 24 — and the index name Laravel derives from all three is 89. MySQL refuses that statement with `ERROR 1059` and the deploy stops, which is the good failure mode: loud, immediate, in front of somebody who can act. The rule's job is to move it from the deploy to the diff. The limit is measured in CHARACTERS here, not bytes — the same 32 two-byte characters PostgreSQL truncates are accepted by MySQL without complaint.",
             "false_positives": "An identifier that is long on purpose and stays inside the limit — the rule measures, it does not judge style, so a 60-character name is never reported. What it cannot see is a name assembled at runtime by code the migration calls: the rule reads the statement the schema builder compiled, so anything built after that point is outside its reach on both engines."
         },
+        "MY.L4.NOT_NULL_WITHOUT_DEFAULT": {
+            "bad": "Schema::table('orders', fn (Blueprint $table) => $table->string('status', 20));",
+            "good": "Schema::table('orders', fn (Blueprint $table) => $table->string('status', 20)->default('pending'));",
+            "note": "A default gives every row a value, the rows already in the table and the ones the previous release inserts without knowing the column. Where no default fits, the column arrives nullable and refuses NULL only in a later deploy.",
+            "false_positives": "It cannot prove that the previous release leaves the column out, which is code, not SQL, so a column the old code already writes is reported like a new one. A deploy that stops the old release before it migrates has no window at all. A MODIFY and a dropped default are reported only where the run says what the column was before, so a restatement by ->change() stays silent, and so does a --file run."
+        },
+        "MY.L4.RENAME_WITHOUT_DEPLOY_WINDOW": {
+            "bad": "Schema::table('orders', fn (Blueprint $table) => $table->renameColumn('cart_generation', 'access_generation'));",
+            "good": "// Release N adds the column under its new name and writes both columns. Release N+1 reads\n// the new one, and release N+2 drops the old one in its own migration:\nSchema::table('orders', fn (Blueprint $table) => $table->integer('access_generation')->nullable());",
+            "note": "A rename takes effect the moment its statement runs, while the previous release still serves traffic under the old name. Adding the new column next to the old one keeps both releases working, and the old column goes only once no release uses it.",
+            "false_positives": "It cannot prove that no release still uses the old name, which is code, not SQL, so a rename of a name the code stopped using a release ago is reported like a careless one. A deploy that stops the old release before it migrates has no window at all. A table created in the same migration is silent, and so is a column the same migration adds before it renames it: neither existed for a prior deploy. A renamed index is silent as well: a query names one only in an index hint, which a project that renames a hinted index checks itself."
+        },
         "MY.L5.COLLATION_MIXED": {
             "bad": "Schema::create('invoices', function (Blueprint $table) {\n    $table->id();\n    $table->string('customer_ref')->collation('utf8mb4_general_ci');\n    $table->foreign('customer_ref')->references('ref')->on('customers');\n});",
             "good": "Schema::create('invoices', function (Blueprint $table) {\n    $table->id();\n    $table->string('customer_ref')->collation('utf8mb4_0900_ai_ci');\n    $table->foreign('customer_ref')->references('ref')->on('customers');\n});",

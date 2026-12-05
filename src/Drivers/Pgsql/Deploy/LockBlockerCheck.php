@@ -187,7 +187,16 @@ final readonly class LockBlockerCheck implements PreflightCheck
 
         $findings = [];
 
-        foreach ($snapshot->longRunningSessions as $session) {
+        // Only the sessions of the database this migration runs in. One of another database holds no
+        // lock on these tables, even where a database created from a template shares their relation
+        // ids, and a concurrent build here does not wait for it. A session the reading could not
+        // place is kept, so a fact the reader could not establish never lets a deploy through.
+        $sessions = array_filter(
+            $snapshot->longRunningSessions,
+            static fn (LongRunningSession $session): bool => $session->inThisDatabase !== false,
+        );
+
+        foreach ($sessions as $session) {
             $blocked = $this->blockedTarget($session, $targets);
 
             if ($blocked !== null) {
@@ -196,11 +205,19 @@ final readonly class LockBlockerCheck implements PreflightCheck
         }
 
         // The CONCURRENTLY branch, and it is separate rather than a filter on the one above for the
-        // reason that makes it worth having: a concurrent build waits for every older transaction,
-        // including ones on tables it never touches. Reporting only the blockers on its own target
-        // would call an instance clean for a build that cannot start.
-        if ($this->hasConcurrentBuild($context) && $snapshot->longRunningSessions !== []) {
-            $findings[] = $this->concurrentBlocker($context, count($snapshot->longRunningSessions));
+        // reason that makes it worth having: a concurrent build waits for every older transaction of
+        // its database, including ones on tables it never touches. Reporting only the blockers on its
+        // own target would call an instance clean for a build that cannot start.
+        //
+        // An older transaction is a session holding a snapshot or a transaction id. An idle
+        // connection outside a transaction holds neither, however long ago its last query started.
+        $waitedFor = array_filter(
+            $sessions,
+            static fn (LongRunningSession $session): bool => $session->holdsBackTheHorizon !== false,
+        );
+
+        if ($this->hasConcurrentBuild($context) && $waitedFor !== []) {
+            $findings[] = $this->concurrentBlocker($context, count($waitedFor));
         }
 
         if ($findings !== []) {
@@ -462,12 +479,13 @@ final readonly class LockBlockerCheck implements PreflightCheck
             self::CONCURRENTLY_ID,
             'concurrent index build',
             sprintf(
-                'This deploy builds an index CONCURRENTLY, and %d session(s) have been running '
-                .'longer than the threshold — on ANY table. A concurrent build waits for every '
-                .'older transaction to finish, not only the ones touching its own table, so a long '
-                .'query on an unrelated schema delays it just as effectively. The build does not '
-                .'fail; it sits there, holding a SHARE UPDATE EXCLUSIVE lock for as long as the '
-                .'oldest of them lives.',
+                'This deploy builds an index CONCURRENTLY, and %d session(s) of this database that '
+                .'hold a snapshot or a transaction id have been running longer than the threshold — '
+                .'on ANY table. A concurrent build waits for every older transaction of its database '
+                .'to finish, not only the ones touching its own table, so a long query on an unrelated '
+                .'schema delays it just as effectively. An idle connection outside a transaction holds '
+                .'neither and is not counted. The build does not fail; it sits there, holding a SHARE '
+                .'UPDATE EXCLUSIVE lock for as long as the oldest of them lives.',
                 $sessions,
             ),
             Severity::Medium,

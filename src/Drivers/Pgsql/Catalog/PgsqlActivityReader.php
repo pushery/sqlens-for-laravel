@@ -158,6 +158,12 @@ final readonly class PgsqlActivityReader implements ActivityReader
      *
      * The `query` column is not selected. It is the field that carries literals — an address, a
      * token, a customer name — into a report and into whatever log that report is pasted into.
+     *
+     * `in_this_database` and `holds_back_the_horizon` say whom an online index build in this
+     * database waits for: a session of this database that holds a snapshot or a transaction id.
+     * An `idle` session outside a transaction holds neither, and its duration counts from the start
+     * of its last query. A masked row has no duration and never becomes a long runner, so neither
+     * column changes what the masking count sees.
      */
     private function activityQuery(): string
     {
@@ -166,6 +172,8 @@ final readonly class PgsqlActivityReader implements ActivityReader
                    state,
                    coalesce(state, '') <> '' as state_visible,
                    pg_catalog.round(extract(epoch from (pg_catalog.now() - coalesce(xact_start, query_start))) * 1000) as running_for_ms,
+                   datname = pg_catalog.current_database() as in_this_database,
+                   (backend_xmin is not null or backend_xid is not null) as holds_back_the_horizon,
                    pg_catalog.count(*) over () as total_rows,
                    pg_catalog.count(state) over () as visible_states
               from pg_stat_activity
@@ -424,6 +432,8 @@ final readonly class PgsqlActivityReader implements ActivityReader
                 $state,
                 array_key_first($held[$pid] ?? []),
                 $held[$pid] ?? [],
+                $this->flag($row, 'in_this_database'),
+                $this->flag($row, 'holds_back_the_horizon'),
             );
         }
 
@@ -610,5 +620,24 @@ final readonly class PgsqlActivityReader implements ActivityReader
         $value = $row->{$key} ?? null;
 
         return is_numeric($value) ? (float) $value : null;
+    }
+
+    /**
+     * A boolean column as the driver hands it over: a bool, or `'1'` and `'0'` from a connection
+     * that stringifies its fetches. Anything else is unknown, and unknown is null rather than false.
+     */
+    private function flag(object $row, string $key): ?bool
+    {
+        $value = $row->{$key} ?? null;
+
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        return match ($value) {
+            '1' => true,
+            '0' => false,
+            default => null,
+        };
     }
 }
