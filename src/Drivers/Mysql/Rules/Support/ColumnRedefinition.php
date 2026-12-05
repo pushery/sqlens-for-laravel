@@ -28,8 +28,10 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * - whether the statement carries a POSITION clause (`AFTER x` / `FIRST`), which is the one
  *   operation the SQL names outright.
  *
- * Everything else — is this a widening or a narrowing, was the column nullable before — needs a
- * reading of the live catalog, which the lint suite deliberately does not take.
+ * Everything else — is this a widening or a narrowing — needs a reading of the live catalog, which
+ * the lint suite deliberately does not take. Whether the column took NULL or had a default before is
+ * the one thing the run itself can say, from the statements before this one, and
+ * {@see ColumnNullabilityBefore} reads it there.
  *
  * ## Why it parses the CANONICAL form and not the grammar output
  *

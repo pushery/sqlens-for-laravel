@@ -236,6 +236,22 @@
                 "note": "The identifier-length table gives 64 CHARACTERS for databases, tables, columns, indexes and constraints. The unit is characters rather than bytes, which is the one place this rule and its PostgreSQL sibling genuinely cannot share a measurement."
             }
         ],
+        "MY.L4.NOT_NULL_WITHOUT_DEFAULT": [
+            {
+                "type": "doc",
+                "url": "https://dev.mysql.com/doc/refman/8.4/en/data-type-defaults.html",
+                "applies_to": "MySQL 8.4",
+                "note": "A column that cannot take NULL and is given no DEFAULT is defined with no default at all. An INSERT that leaves such a column out fails under strict SQL mode, which Laravel sets on its MySQL connection, with 1364 (Field doesn't have a default value), and the previous release, which does not know the column, leaves it out of every INSERT it runs between migrate and the switch. Without strict mode MySQL writes the type's implicit default instead, a value nobody chose. ALTER TABLE MODIFY keeps no attribute the new definition leaves out, so a ->change() without ->default() drops the default. A default, or NOT NULL in a later deploy after the release that writes the column, keeps both releases working. SQLens reads only the SQL and cannot see whether the old code is gone, so this is a heuristic prompt, not a proof."
+            }
+        ],
+        "MY.L4.RENAME_WITHOUT_DEPLOY_WINDOW": [
+            {
+                "type": "doc",
+                "url": "https://dev.mysql.com/doc/refman/8.4/en/alter-table.html",
+                "applies_to": "MySQL 8.4",
+                "note": "RENAME COLUMN, RENAME TO and RENAME TABLE change names in the data dictionary and copy no rows, so they cost MySQL almost nothing. MySQL commits a DDL statement on its own, so the new name holds the moment the statement has run. Any application instance still running the previous release, which still selects and writes under the old name, starts failing then and stays broken until every old instance is replaced. The safe sequence for a column is expand/contract: add the new column, ship a release that writes both and reads the new one, and drop the old column in a later deploy. SQLens reads only the SQL and cannot see whether the old code is gone, so this is a heuristic prompt, not a proof."
+            }
+        ],
         "MY.L5.COLLATION_MIXED": [
             {
                 "type": "doc",

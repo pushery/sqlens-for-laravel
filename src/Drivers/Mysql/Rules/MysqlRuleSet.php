@@ -21,6 +21,8 @@ use Pushery\SQLens\Drivers\Mysql\Rules\L4\DropWithoutDeployWindowRule;
 use Pushery\SQLens\Drivers\Mysql\Rules\L4\EnumChangeRule;
 use Pushery\SQLens\Drivers\Mysql\Rules\L4\ExpandWithoutContractRule;
 use Pushery\SQLens\Drivers\Mysql\Rules\L4\IdentifierLengthRule;
+use Pushery\SQLens\Drivers\Mysql\Rules\L4\NotNullWithoutDefaultRule;
+use Pushery\SQLens\Drivers\Mysql\Rules\L4\RenameWithoutDeployWindowRule;
 use Pushery\SQLens\Drivers\Mysql\Rules\L5\FloatForMoneyRule;
 use Pushery\SQLens\Drivers\Mysql\Rules\L5\MixedCollationRule;
 use Pushery\SQLens\Drivers\Mysql\Rules\L5\NullableForeignKeyInUniqueRule;
@@ -124,6 +126,8 @@ final readonly class MysqlRuleSet
             new DropTableRule($projectRoot),
             new TruncateRule($projectRoot),
             new DropWithoutDeployWindowRule($projectRoot),
+            new RenameWithoutDeployWindowRule($projectRoot),
+            new NotNullWithoutDefaultRule($projectRoot),
             new ExpandWithoutContractRule($projectRoot),
             new CopyAlterCharsetRule($projectRoot),
             new CopyAlterTypeRule($projectRoot),
