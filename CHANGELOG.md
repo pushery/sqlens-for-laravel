@@ -2,6 +2,14 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.40.0] - 2026-12-06
+
+### 🔧 Changed
+
+- **The generated rules name the check of their own file, with its target and the path a run wrote it to.** They named a bare `sqlens:agent-rules --check`, which covers all three targets at their default paths, so in a project that writes one target, or writes it to a path of its own, the check the file named was red over files the project never wrote. A file now names, for instance, `sqlens:agent-rules --target=claude --output=docs/agents/database-migrations.md --check`. Options that do not decide which file is checked, such as `--connection` and `--profile`, stay out of it, so a check that takes them from the environment reads the same text.
+
+  **Upgrade:** run `sqlens:agent-rules` once with the options the files were written with, and commit the result. Until then `--check` reports each file as out of date, because the sentence in it changed.
+
 ## [0.39.0] - 2026-12-05
 
 ### ✨ Added
@@ -1907,7 +1915,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.39.0...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.40.0...HEAD
+[0.40.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.36.0...v0.37.0

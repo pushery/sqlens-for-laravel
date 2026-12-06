@@ -149,7 +149,7 @@ final class AgentRulesCommand extends Command
 
         try {
             $snapshot = $resolver->resolve(connection: $this->connection());
-            $artifacts = $this->exporterFor($targets, $redactor)->export($snapshot, ArtifactFamily::AgentRules);
+            $artifacts = $this->exporterFor($targets, $redactor, $override)->export($snapshot, ArtifactFamily::AgentRules);
         } catch (UnresolvableRuleCatalog|UnregisterableRenderer $refusal) {
             // Translated when the refusal carries a key, and the English message otherwise. Not a
             // fallback that hides a gap: a refusal without a key has not been localized yet, and
@@ -295,25 +295,28 @@ final class AgentRulesCommand extends Command
      * business: a provider-wide registry would make `--target` a filter over things already built,
      * and a filter is exactly the kind of thing that stops filtering.
      *
+     * The `--output` path goes to the renderers as well, because the check their text names has to find the file where
+     * this run writes it.
+     *
      * @param  list<AgentContextFormat>  $targets
      */
-    private function exporterFor(array $targets, Redactor $redactor): MetadataExporter
+    private function exporterFor(array $targets, Redactor $redactor, ?string $output): MetadataExporter
     {
         $exporter = new MetadataExporter($redactor);
 
         foreach ($targets as $target) {
-            $exporter->register($this->rendererFor($target));
+            $exporter->register($this->rendererFor($target, $output));
         }
 
         return $exporter;
     }
 
-    private function rendererFor(AgentContextFormat $target): MetadataRenderer
+    private function rendererFor(AgentContextFormat $target, ?string $output): MetadataRenderer
     {
         return match ($target) {
-            AgentContextFormat::Claude => new ClaudeMarkdownRenderer(self::GENERATOR_VERSION),
-            AgentContextFormat::Cursor => new CursorRulesRenderer(self::GENERATOR_VERSION),
-            AgentContextFormat::Copilot => new CopilotInstructionsRenderer(self::GENERATOR_VERSION),
+            AgentContextFormat::Claude => new ClaudeMarkdownRenderer(self::GENERATOR_VERSION, $output),
+            AgentContextFormat::Cursor => new CursorRulesRenderer(self::GENERATOR_VERSION, output: $output),
+            AgentContextFormat::Copilot => new CopilotInstructionsRenderer(self::GENERATOR_VERSION, output: $output),
         };
     }
 
