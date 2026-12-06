@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushery\SQLens\Generation\Renderers;
 
+use Pushery\SQLens\Generation\AgentContextFormat;
 use Pushery\SQLens\Generation\RuleCatalogSnapshot;
 
 /**
@@ -29,8 +30,9 @@ final readonly class RuleGuidance
      * The body, without frontmatter and without markers.
      *
      * @param  bool  $compact  one line per rule instead of a block; same rules either way
+     * @param  string  $check  the `--check` that verifies the file the body goes into, see {@see self::checkCommand()}
      */
-    public static function body(RuleCatalogSnapshot $snapshot, bool $compact = false): string
+    public static function body(RuleCatalogSnapshot $snapshot, bool $compact = false, string $check = 'sqlens:agent-rules --check'): string
     {
         $lines = [
             'These are the database rules this project has configured. They were generated from its '
@@ -38,7 +40,7 @@ final readonly class RuleGuidance
                 .'one run checks is a subset of it: the suite counts below say how many each carries, and a '
                 .'rule its own configuration has switched off says so where it appears.',
             '',
-            ...self::context($snapshot),
+            ...self::context($snapshot, $check),
             '',
         ];
 
@@ -52,6 +54,22 @@ final readonly class RuleGuidance
         }
 
         return implode("\n", [...$lines, ...self::closing($snapshot->versionDependentIds !== [])]);
+    }
+
+    /**
+     * The `--check` that verifies one target's file: `sqlens:agent-rules --target=claude --check`, and with
+     * `--output=` where the run wrote the file to a path of its own. A path of anything but letters, digits, dots,
+     * hyphens, underscores and slashes is quoted for a POSIX shell, so the command runs as it reads.
+     */
+    public static function checkCommand(AgentContextFormat $format, ?string $output = null): string
+    {
+        $options = ['--target='.$format->value];
+
+        if ($output !== null) {
+            $options[] = '--output='.(preg_match('#\A[A-Za-z0-9._/-]+\z#', $output) === 1 ? $output : "'".str_replace("'", "'\\''", $output)."'");
+        }
+
+        return 'sqlens:agent-rules '.implode(' ', $options).' --check';
     }
 
     /**
@@ -76,9 +94,15 @@ final readonly class RuleGuidance
      * 14 markers reading `never` against an installed version three minors ahead, because prose
      * outside the block is unguarded.
      *
+     * The check it names is the one for the file the body goes into: its own target, and its path where the run wrote
+     * it elsewhere. A bare `--check` covers all three targets at their default paths, so in a project that writes one
+     * target, or writes it to a path of its own, it named a check that is red over files the project never wrote.
+     * The options of the run that wrote the file are left out: a profile or a connection named on the command line
+     * would turn the same check red when it runs with the same settings from the environment.
+     *
      * @return list<string>
      */
-    private static function context(RuleCatalogSnapshot $snapshot): array
+    private static function context(RuleCatalogSnapshot $snapshot, string $check): array
     {
         $context = $snapshot->context;
 
@@ -91,7 +115,7 @@ final readonly class RuleGuidance
             '- **By suite:** '.self::perSuite($snapshot)
                 .' — a rule can belong to more than one suite, so these do not add up to the total.',
             '- **Package version:** not recorded here, on purpose — ask '
-                .'`composer show pushery/sqlens-for-laravel`. A green `sqlens:agent-rules --check` '
+                .'`composer show pushery/sqlens-for-laravel`. A green `'.$check.'` '
                 .'already proves this list matches the rule set of the version you have installed, '
                 .'so a version line here would add no fact and would go stale the moment one is '
                 .'written by hand beside it.',

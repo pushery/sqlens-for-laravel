@@ -32,9 +32,14 @@ use Pushery\SQLens\Generation\RuleCatalogSnapshot;
  */
 final readonly class CopilotInstructionsRenderer implements MetadataRenderer
 {
+    /**
+     * @param  string|null  $output  the path the run writes the artifact to instead of the target's own, which the
+     *                               check the body names has to carry
+     */
     public function __construct(
         private string $generatorVersion,
         private string $migrationGlob = AgentContextFormat::MIGRATION_GLOB,
+        private ?string $output = null,
     ) {}
 
     public function family(): string
@@ -55,7 +60,7 @@ final readonly class CopilotInstructionsRenderer implements MetadataRenderer
             ."\n"
             .GeneratedNotice::forWholeFile($this->generatorVersion, $snapshot->hash())
             ."\n\n"
-            .RuleGuidance::body($snapshot, compact: true);
+            .RuleGuidance::body($snapshot, compact: true, check: RuleGuidance::checkCommand($format, $this->output));
 
         return GeneratedArtifact::wholeFile($format->path(), $content, ArtifactFamily::AgentRules, $snapshot->hash());
     }
