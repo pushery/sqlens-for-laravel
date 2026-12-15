@@ -32,7 +32,7 @@ trait SelectsStatementTargets
      * The single target of the given object type, or null when there is not exactly one.
      *
      * "Exactly one" rather than "the first" on purpose: a statement that names two tables is not one
-     * a table-scoped reader should quietly pick a side on. A `FOREIGN KEY … REFERENCES` names two,
+     * a table-scoped reader should pick a side on. A `FOREIGN KEY … REFERENCES` names two,
      * and which of them sorts first depends on the schema — so "the first" is right for the example
      * everybody tests with and silently wrong for the next project's names.
      */

@@ -512,6 +512,17 @@ final readonly class GrantCheck implements PreflightCheck
                 $grantee,
                 $role,
             ),
+            // `ALTER INDEX` needs the owner of the index, and an index belongs to the owner of its
+            // table: `ALTER INDEX … OWNER TO` hands nothing over, so the advice names the table.
+            $requirement->objectType === SchemaObjectType::Index && $ownership => sprintf(
+                'must own the table that `%s` belongs to — `ALTER INDEX` requires the owner of the index, '
+                .'which is the owner of its table, and no `GRANT` produces it. Either hand that table to '
+                .'%s with `ALTER TABLE <table> OWNER TO %s`, or make %s a member of the role that owns it',
+                $requirement->object,
+                $grantee,
+                $grantee,
+                $role,
+            ),
             // `CREATE INDEX` needs the TABLE's owner. Measured on 18: a role with every grant on the
             // table and CREATE in its schema is refused with `must be owner of table`.
             $class === PrivilegeClass::Index => sprintf(

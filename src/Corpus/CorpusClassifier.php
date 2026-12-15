@@ -81,11 +81,9 @@ final readonly class CorpusClassifier
     /**
      * The three answers to a case the corpus says cannot be decided.
      *
-     * Its own method rather than a `match` nested inside a `match` arm, and the reason is
-     * measurement rather than taste: pcov attributes the execution of a nested match to the arm's
-     * opening line inconsistently, and the line showed as uncovered while three arms exercised it.
-     * A coverage floor that cannot see a covered line is a floor that gets waived, so the code moved
-     * instead of the floor.
+     * Its own method rather than a `match` nested inside a `match` arm: a line-based coverage driver
+     * attributes the execution of a nested match to the arm's opening line inconsistently, so the
+     * nested form reads as unexecuted while its arms run.
      */
     private static function againstAnUndecidableCase(?Outcome $actual): CorpusClassification
     {

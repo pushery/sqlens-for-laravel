@@ -63,7 +63,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * comes from. So the escalation and the account are one reading, and one readability question,
  * rather than two that could disagree.
  *
- * That is also why an unreadable record is `undetermined` for both rules rather than quietly
+ * That is also why an unreadable record is `undetermined` for both rules rather than
  * landing on the milder one. Choosing `medium` because the privilege half could not be read would
  * be a downgrade nobody asked for and nobody could see.
  */

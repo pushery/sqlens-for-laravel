@@ -12,7 +12,7 @@ use LogicException;
  * A packaging error inside SQLens, never a user misconfiguration: the artifact ships with the
  * package and no application edits it. It fails by name at load because the map is the only
  * thing that knows which of the tool's findings SQLens already reports itself — a map that
- * quietly lost half its entries would turn de-duplication off for exactly those rules and
+ * lost half its entries would turn de-duplication off for exactly those rules and
  * report every one of them twice, which reads as thoroughness rather than as a defect.
  */
 final class InvalidSquawkRuleMap extends LogicException

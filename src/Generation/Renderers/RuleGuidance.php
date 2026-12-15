@@ -15,7 +15,7 @@ use Pushery\SQLens\Generation\RuleCatalogSnapshot;
  * The three target formats differ in where the file goes, what frontmatter it carries and whether
  * it owns its file. They do not differ in what a project's rules are. Writing the body three times
  * would mean three descriptions of one rule set, and the day one of them gained a sentence the
- * other two would be quietly wrong — which is the same drift the whole export chain exists to
+ * other two would be wrong without a sign of it — which is the same drift the whole export chain exists to
  * prevent, reproduced one layer down.
  *
  * ## Compact is shorter per rule, never fewer rules

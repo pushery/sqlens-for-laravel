@@ -50,7 +50,7 @@ final readonly class SystemProcessRunner implements ProcessRunner
         // null.
         //
         // The consequence would be the one the shipped config explicitly promises against. Its
-        // `tools` section says: "A pinned path that does not run is REPORTED — never quietly
+        // `tools` section says: "A pinned path that does not run is REPORTED — never
         // replaced by whatever else is installed, because naming a path is a statement about which
         // binary produced the verdict." A pin lost that way would be replaced by whatever the
         // backend's default name finds on `$PATH`, or by the built-in fallback — so a project that
@@ -308,7 +308,7 @@ final readonly class SystemProcessRunner implements ProcessRunner
 
         // The locale is forced after the caller's variables rather than before, so a caller cannot
         // set it — deliberately. Every other variable here is the caller's business; determinism
-        // is not, and an adapter that could quietly re-localize its tool would be able to change
+        // is not, and an adapter that could re-localize its tool would be able to change
         // what a report says without changing what it checked.
         $environment['LC_ALL'] = 'C';
         $environment['LANG'] = 'C';

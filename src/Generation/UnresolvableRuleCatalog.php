@@ -152,7 +152,7 @@ final class UnresolvableRuleCatalog extends RuntimeException
      * This is the stale-artifact direction, and it is the reason the join is checked rather than
      * trusted. `resources/data/rule-registry.json` is held byte-identical to the code by its own
      * test, so a miss here means that test was bypassed — and the failure mode without this
-     * refusal is a snapshot that quietly omits a rule which really does run. An agent then never
+     * refusal is a snapshot that omits a rule which really does run. An agent then never
      * hears about a check its pipeline will fail on.
      */
     public static function missingMetadata(string $id): self

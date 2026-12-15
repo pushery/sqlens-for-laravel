@@ -81,7 +81,7 @@ abstract class SqlensTool extends Tool
     /**
      * The arguments, validated against {@see self::rules()}, an integer and a boolean in their own types.
      *
-     * `final` on purpose: a tool that overrode this could quietly accept what the rules refuse, and
+     * `final` on purpose: a tool that overrode this could accept what the rules refuse, and
      * the guard reading those rules would certify something that never ran.
      *
      * The rules let a numeric string through `integer` and `1` or `"0"` through `boolean`, and every

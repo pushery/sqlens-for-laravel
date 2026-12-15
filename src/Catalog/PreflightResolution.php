@@ -30,7 +30,7 @@ use Pushery\SQLens\Rules\ServerVersion;
  *
  * Resolved, not RUN. Nothing here reads anything beyond the server identity the version needs: a
  * context build that already queried would move cost into a step the time budget does not measure,
- * which is how a budget quietly stops being one.
+ * which is how a budget stops being one without anyone noticing.
  */
 final readonly class PreflightResolution
 {

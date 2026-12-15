@@ -34,7 +34,7 @@ namespace Pushery\SQLens;
  * a test holds the host-locale cases that used to leak.
  *
  * Another test holds the other half — that `en` is the only locale shipped — so a re-added
- * translation cannot quietly reintroduce the second language this constant
+ * translation cannot reintroduce the second language this constant
  * exists to rule out.
  */
 final readonly class ShippedLocale

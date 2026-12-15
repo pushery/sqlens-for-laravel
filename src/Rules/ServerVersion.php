@@ -53,7 +53,7 @@ final readonly class ServerVersion
      * A pin is not a banner. Someone typed it deliberately to make the run
      * deterministic, so reading it loosely defeats the only thing it is for. The
      * banner scan would accept `18.x` and hand back exactly 18.0 — a value the author
-     * did not write and would not recognize, quietly narrower than the "any 18" they
+     * did not write and would not recognize, narrower than the "any 18" they
      * meant. A rule windowed from 18.2 then does not fire, silently and with no
      * message, which is the confidently-wrong verdict that is worse than no verdict.
      *

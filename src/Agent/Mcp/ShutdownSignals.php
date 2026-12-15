@@ -10,7 +10,7 @@ namespace Pushery\SQLens\Agent\Mcp;
  * ## Why `ext-pcntl` being absent is REPORTED
  *
  * It is not guaranteed on a target system — plenty of PHP builds ship without it, and a container
- * image is as likely to lack it as to have it. A server that quietly ran without signal handling
+ * image is as likely to lack it as to have it. A server that ran without signal handling
  * would look identical to one that had it, right up to the moment a supervisor sent SIGTERM and the
  * process died mid-frame instead of finishing cleanly.
  *

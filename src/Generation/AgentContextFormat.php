@@ -11,7 +11,7 @@ namespace Pushery\SQLens\Generation;
  * below was read from the vendor's own documentation on 2026-08-07 rather than recalled — a guessed
  * path or a guessed frontmatter field produces a file the target tool never reads, and nothing
  * turns red to say so. That is the failure this enum exists to make impossible: one place holds
- * them, and a test pins every one, so a vendor moving something breaks a build instead of quietly
+ * them, and a test pins every one, so a vendor moving something breaks a build instead of
  * emptying an artifact of its effect.
  *
  * ## The three are not the same shape, and that decides more than it looks like

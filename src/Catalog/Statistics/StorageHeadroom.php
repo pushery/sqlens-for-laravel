@@ -25,7 +25,7 @@ use Pushery\SQLens\Exceptions\InvalidStatisticsReading;
  *
  * Each degraded factory therefore takes a {@see CatalogSkip}, which already refuses to exist
  * without a named reason. The snapshot folds those skips into its own list, so a partially readable
- * headroom makes the whole reading visibly partial rather than quietly so.
+ * headroom makes the whole reading visibly partial rather than partial without a sign.
  */
 final readonly class StorageHeadroom
 {

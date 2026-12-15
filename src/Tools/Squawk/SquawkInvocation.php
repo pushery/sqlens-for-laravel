@@ -11,7 +11,7 @@ namespace Pushery\SQLens\Tools\Squawk;
  * "SQLens does not know" and "SQLens says no" are different instructions. A server version we
  * could not establish must not be passed as a guess: the version is load-bearing — the same
  * migration measured four findings at one server version and three at another — so guessing it
- * would quietly produce a different verdict than the one SQLens itself reasons about.
+ * would produce a different verdict than the one SQLens itself reasons about.
  */
 final readonly class SquawkInvocation
 {

@@ -660,7 +660,7 @@ final readonly class LintRunner implements LintRuns
 
         // In the non-strict path a missing tool is not an error but is never silent:
         // each one is a named undetermined finding saying what it would have added, so
-        // the run reports "fewer rules ran" instead of quietly running fewer.
+        // the run reports "fewer rules ran" instead of running fewer without saying so.
         foreach ($diagnostics as $diagnostic) {
             if ($diagnostic->isMissing()) {
                 $findings[] = $this->missingToolFinding($diagnostic, $connectionName, $subjectContext);
@@ -670,7 +670,7 @@ final readonly class LintRunner implements LintRuns
         // A version-dependent rule under an unknown server version is neither a pass nor
         // a silent skip: it becomes an undetermined finding under the rule's own id,
         // naming that the version could not be determined and pointing at the pin — so a
-        // fast-path run reports exactly what it could not check, never quietly drops it.
+        // fast-path run reports exactly what it could not check, never drops it.
         foreach ($versionUndeterminedRules as $rule) {
             $findings[] = $this->versionUndeterminedFinding($rule, $resolvedVersion, $connectionName, $subjectContext);
         }
@@ -1003,7 +1003,7 @@ final readonly class LintRunner implements LintRuns
      * The rule ids a baseline names that no rule of any driver carries.
      *
      * Reuses the audit half's check rather than repeating it — a second implementation would be a
-     * second thing to keep in step, and the two would disagree exactly once, quietly.
+     * second thing to keep in step, and the two would disagree exactly once, unnoticed.
      *
      * @return list<ConfigViolation>
      *

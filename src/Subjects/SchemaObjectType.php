@@ -101,7 +101,7 @@ enum SchemaObjectType: string
      * Its own type rather than a flavor of `Type`, because the question asked of it is unlike any
      * other object's: not "what shape is this" but "does the version recorded when it was created
      * still match the one installed now". A drifted collation silently invalidates every index built
-     * on it, so the fact travels as a first-class subject rather than as an attribute of something
+     * on it, so the fact travels as a subject of its own rather than as an attribute of something
      * else.
      */
     case Collation = 'collation';

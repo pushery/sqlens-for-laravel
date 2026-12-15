@@ -17,7 +17,7 @@ use Throwable;
  * claiming a bound beside a verdict saying there is none.
  *
  * That shared call needs a failure path, because the read can fail: under transaction pooling a
- * `SET` is accepted and quietly stops applying, and a dropped connection answers nothing at all.
+ * `SET` is accepted and stops applying without an error, and a dropped connection answers nothing at all.
  * When it does, the header must go silent rather than fall back to what was asked for.
  *
  * The seam exists so that path can be proved. Constructed inline, the only route into it was a real

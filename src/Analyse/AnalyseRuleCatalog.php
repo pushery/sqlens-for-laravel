@@ -62,7 +62,7 @@ final readonly class AnalyseRuleCatalog
      * package does not do, and the limitation says so where a consumer can read it.
      *
      * **Level `Capturable`** for the same reason as its neighbor: a security rule is weighed on the
-     * severity axis, and parking it higher would let a strictness setting quietly decide a security
+     * severity axis, and parking it higher would let a strictness setting decide a security
      * question.
      */
     private static function rawInterpolation(): AnalyseRuleMetadata
@@ -139,7 +139,7 @@ final readonly class AnalyseRuleCatalog
      *
      * **Level `Capturable`, so it is never gated behind a strictness appetite.** A security-category
      * rule is weighed on the severity axis; parking it at a higher level would mean a project on a
-     * low level silently stops being asked, which is the level axis quietly deciding a security
+     * low level silently stops being asked, which is the level axis deciding a security
      * question.
      *
      * **Suite `Analyse` alone.** It is not in the security suite's list yet because the security

@@ -16,7 +16,7 @@ use Pushery\SQLens\Rules\ServerVersion;
  *
  * The two moments ask about different worlds, and the difference is exactly one field: preflight
  * carries {@see PendingWork} — the statements that are ABOUT to run. After `migrate --force` there
- * is no such thing. Passing an empty `PendingWork` here would let a check quietly answer "nothing
+ * is no such thing. Passing an empty `PendingWork` here would let a check answer "nothing
  * pending, therefore nothing to say" at the one moment where the catalog is the only truth left.
  *
  * So the pending set is absent by construction rather than empty by convention. A check written for

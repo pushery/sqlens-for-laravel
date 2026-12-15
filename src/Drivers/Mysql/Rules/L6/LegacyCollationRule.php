@@ -88,7 +88,7 @@ final class LegacyCollationRule extends AbstractCatalogRule implements DeclaresJ
      *
      * Listed by name rather than derived from "does not contain 0900", and that is deliberate: the
      * derived form would also condemn every future collation family MySQL adds under another name,
-     * which is a rule quietly deciding things about a server it has never seen.
+     * which is a rule deciding things about a server it has never seen.
      *
      * @var array<string, string>
      */

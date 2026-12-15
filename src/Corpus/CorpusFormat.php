@@ -21,11 +21,11 @@ namespace Pushery\SQLens\Corpus;
  *
  * ## The three-valued expectation is the load-bearing part
  *
- * `expected_undetermined` is a first-class verdict, not a shrug. A rule that honestly reports it
+ * `expected_undetermined` is a verdict of its own, not a shrug. A rule that honestly reports it
  * cannot run — no privilege, no catalog, a version outside its window — has done the right thing,
  * and counting that as a false positive would push the package toward guessing. It is the same
  * three-valuedness the findings themselves carry, held at the corpus layer so the measurement
- * cannot quietly flatten it to pass/fail.
+ * cannot flatten it to pass/fail.
  */
 final readonly class CorpusFormat
 {

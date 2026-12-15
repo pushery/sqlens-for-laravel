@@ -71,12 +71,12 @@ final class CheckEnumChangeRule extends AbstractPgsqlSafetyRule implements Provi
      * and pointing at that template rather than writing an enum-flavored copy is what keeps one
      * statement from carrying two versions of one plan.
      *
-     * A CHECK is `NOT VALID`-capable, which is the shape this passes — and the only reason it can
-     * name the shape without asking {@see ConstraintShape} is that the statement has already been
+     * A CHECK is `NOT VALID`-capable, which is the sequence this asks for — and the only reason it can
+     * ask for it without reading the {@see ConstraintShape} is that the statement has already been
      * established to be an `ADD CONSTRAINT … CHECK`. That establishing happens here, in
      * {@see addsAnEnumCheck()}, not only in {@see judge()}: the sentence used to be true of the rule
      * and false of this method, which is the shape of a precondition that holds until the day a
-     * second caller arrives. Passing `NotValidCapable` for a statement that carries no constraint at
+     * second caller arrives. Asking for that sequence for a statement that carries no constraint at
      * all would name a shape nobody read.
      *
      * It does not re-ask whether the finding MATTERS. The fresh-table and the paired-DROP gates are
@@ -90,12 +90,7 @@ final class CheckEnumChangeRule extends AbstractPgsqlSafetyRule implements Provi
             return null;
         }
 
-        return $this->template->forConstraint(
-            $statement,
-            ConstraintShape::NotValidCapable,
-            $this->id(),
-            $this->downtimeClass(),
-        );
+        return $this->template->forNotValidCapable($statement, $this->id(), $this->downtimeClass());
     }
 
     public function level(): Level

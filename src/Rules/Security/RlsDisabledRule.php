@@ -83,7 +83,7 @@ final class RlsDisabledRule extends AbstractSchemaObjectSecurityRule implements 
     /**
      * Level 0: a security finding is weighed on the RISK axis, so its level says only "no run excludes
      * it". A project that wants fewer security findings raises `security.min_severity`, which is one
-     * dial stated once — rather than a level that would quietly take the whole category with it.
+     * dial stated once — rather than a level that would take the whole category with it.
      */
     public function level(): Level
     {

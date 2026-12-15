@@ -28,6 +28,10 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * - `COMMENT ON TABLE` and `COMMENT ON COLUMN` need ownership of the table. Laravel writes one beside
  *   every `->change()`, next to the `ALTER TABLE` that needs the same ownership.
  * - `CREATE POLICY`, `ALTER POLICY` and `DROP POLICY` need ownership of the table they name.
+ * - `ALTER INDEX` needs ownership of the index, which belongs to the owner of its table. Laravel's
+ *   `renameIndex()` writes one, and the same answer covers `SET TABLESPACE`, `SET (…)`, the
+ *   statistics of a column and `ATTACH PARTITION`. `ALTER INDEX ALL IN TABLESPACE` names no index
+ *   and stays unanswered.
  * - `CREATE FUNCTION`, `CREATE PROCEDURE`, `CREATE VIEW`, `CREATE MATERIALIZED VIEW` and `CREATE TYPE`
  *   need `CREATE` on the schema the object lands in. Replacing a routine or a view that exists
  *   already needs its ownership as well, which this answer does not ask.
@@ -159,6 +163,10 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
 
         if (preg_match('/^(?:CREATE|ALTER|DROP)\s+POLICY\s+(?:IF\s+EXISTS\s+)?(?:"(?:[^"]|"")*"|[^\s"]+)\s+ON\s+('.self::NAME.')/i', $sql, $policy) === 1) {
             return $this->ownershipOf($policy[1]);
+        }
+
+        if (preg_match('/^ALTER\s+INDEX\s+(?!ALL\s+IN\s+TABLESPACE\b)(?:IF\s+EXISTS\s+)?('.self::NAME.')/i', $sql, $index) === 1) {
+            return $this->indexOwnershipOf($index[1]);
         }
 
         // A routine, a view or a type lands in a schema, and creating one needs CREATE on it. An
@@ -298,6 +306,16 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
     private function ownershipOf(?string $table): ?array
     {
         return $this->onTable($table, PrivilegeClass::Ownership);
+    }
+
+    /** @return list<PrivilegeRequirement>|null */
+    private function indexOwnershipOf(string $index): ?array
+    {
+        $identifier = Identifier::parse($index, $this->canonicalization);
+
+        return $identifier instanceof Identifier
+            ? [PrivilegeRequirement::of($identifier->canonical(), SchemaObjectType::Index, PrivilegeClass::Ownership)]
+            : null;
     }
 
     /** @return list<PrivilegeRequirement>|null */

@@ -25,6 +25,7 @@ use Pushery\SQLens\Drivers\DriverRegistry;
 use Pushery\SQLens\Findings\DowntimeClass;
 use Pushery\SQLens\Lint\RunnerNotice;
 use Pushery\SQLens\Rules\DeclaresLimitations;
+use Pushery\SQLens\Rules\DerivesSeverity;
 use Pushery\SQLens\Rules\DocumentationPageIndex;
 use Pushery\SQLens\Rules\RuleDocumentationState;
 use Pushery\SQLens\Rules\RuleDocumentationUrl;
@@ -375,6 +376,7 @@ final readonly class RuleRegistryExport
             documentationUrl: $rule->documentationUrl(),
             downtimeClassDerived: $rule instanceof DerivesDowntimeClass,
             debtKind: $rule instanceof ProducesDebt ? $rule->debtKind() : null,
+            severityDerived: $rule instanceof DerivesSeverity,
             limitations: self::limitationsOf($rule),
         );
     }
@@ -457,6 +459,8 @@ final readonly class RuleRegistryExport
             documentationUrl: $metadata->documentationUrl(),
             downtimeClassDerived: $metadata->downtimeClassDerived,
             severityDerived: $metadata->severityDerived,
+            // Every check states what it does not claim, so the row carries a list and never null.
+            limitations: $metadata->limitations,
         );
     }
 

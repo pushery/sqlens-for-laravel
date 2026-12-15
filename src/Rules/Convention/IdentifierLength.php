@@ -20,7 +20,7 @@ namespace Pushery\SQLens\Rules\Convention;
  *
  * The multibyte row is the one that decides the implementation. PostgreSQL's limit is **63 bytes**,
  * so thirty-two two-byte characters are already over it — and a rule counting characters would pass
- * exactly that identifier while the server quietly renames the object. MySQL's limit is **64
+ * exactly that identifier while the server renames the object without an error. MySQL's limit is **64
  * characters**, so the same name is fine there. One rule, two units, and getting the unit wrong is
  * silent in the direction that matters.
  *

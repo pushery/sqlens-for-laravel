@@ -42,7 +42,7 @@ use Pushery\SQLens\Tools\ToolRuleCards;
  * ## It reaches nothing
  *
  * No database: rule metadata is static. No network: the documentation URL is REPORTED, never
- * fetched — a tool that quietly made an HTTP request would be doing work on a machine that may have
+ * fetched — a tool that made an HTTP request would be doing work on a machine that may have
  * no route out, and would make the same question answerable differently depending on the network.
  */
 #[Name('explain_rule')]

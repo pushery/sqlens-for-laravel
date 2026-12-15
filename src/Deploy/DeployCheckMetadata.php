@@ -134,7 +134,7 @@ final readonly class DeployCheckMetadata
      * A check that decides its severity from what it read.
      *
      * There is no `severity` argument, which is the point: the value is unconstructible here rather
-     * than merely discouraged, so nobody can quietly pick one of the three and call it the answer.
+     * than merely discouraged, so nobody can pick one of the three and call it the answer.
      *
      * @param  list<Suite>  $suites
      * @param  non-empty-list<string>  $limitations

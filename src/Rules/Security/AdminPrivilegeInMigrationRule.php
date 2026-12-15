@@ -17,7 +17,7 @@ use Pushery\SQLens\Subjects\MigrationStatementView;
  * `SELECT` on a table is a question about rows. `RELOAD`, `PROCESS`, `FILE` and the dynamic
  * privileges that replaced `SUPER` are questions about the SERVER: read every session's queries,
  * read and write files as the mysqld user, flush logs, change replication. An application account
- * needs none of them, and a migration is where one quietly acquires them — usually because a tool
+ * needs none of them, and a migration is where one acquires them unnoticed — usually because a tool
  * asked for it once and nobody narrowed it afterwards.
  *
  * ## The privilege list is the shipped artifact, not a list in this file

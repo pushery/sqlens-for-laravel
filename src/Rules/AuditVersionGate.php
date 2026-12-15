@@ -16,7 +16,7 @@ use Pushery\SQLens\Contracts\Rule;
  *
  * That difference is the whole reason this exists rather than a second call to the selector. A gate
  * that returns a shorter list is indistinguishable from a rule set that was always that size, and a
- * level gate which quietly shrinks is one of the ways a tool reports green about work it never did.
+ * level gate which shrinks unnoticed is one of the ways a tool reports green about work it never did.
  * So every rule comes back with a verdict, and a gated one carries the sentence that explains it.
  *
  * ## Version skew is reported, not resolved

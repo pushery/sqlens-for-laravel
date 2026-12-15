@@ -161,7 +161,7 @@ final class LintCommand extends Command
         }
 
         // An out-of-range or non-numeric level is a misconfiguration named before the
-        // run, not a value quietly clamped into something the user did not ask for.
+        // run, not a value clamped into something the user did not ask for.
         $level = $this->validatedLevel();
 
         if ($level === false) {
@@ -207,7 +207,7 @@ final class LintCommand extends Command
         }
 
         // The debt mode, named before the run like every other flag whose wrong value would
-        // otherwise be quietly reinterpreted. `check` is the default because an ordinary lint must
+        // otherwise be reinterpreted without a word. `check` is the default because an ordinary lint must
         // not edit a committed file — a tool that put its own opinion into version control without
         // being asked is one whose next diff nobody trusts.
         $debt = $this->validatedDebtMode();

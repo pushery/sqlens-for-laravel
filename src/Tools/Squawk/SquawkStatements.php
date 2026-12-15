@@ -22,7 +22,7 @@ use Pushery\SQLens\Capture\CaptureResult;
  *
  * Every field is READ, never re-derived. The transaction mode in particular: the resolver can
  * reach an answer the migrator's own yes/no flag cannot express, and recomputing it from the
- * flag here would quietly overrule the stage whose whole job that was. The flag is used only
+ * flag here would overrule the stage whose whole job that was. The flag is used only
  * where the resolver never ran at all, and then it is what the flag says and nothing more.
  */
 final readonly class SquawkStatements

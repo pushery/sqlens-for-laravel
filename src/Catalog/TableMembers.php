@@ -789,7 +789,7 @@ final readonly class TableMembers
      * that share it. A predicate does — two partial indexes under the same condition cover the same
      * rows, so the condition drops out and the columns decide. An access method does too: two GIN
      * indexes are not comparable against a b-tree, and they are perfectly comparable against each
-     * other. The grouping is identical in both cases; what differs is the attribute and, crucially,
+     * other. The grouping is identical in both cases; what differs is the attribute and
      * what the caller is then allowed to CONCLUDE inside a group — see the two readers in
      * {@see RedundantIndex}, which use different arithmetic.
      *

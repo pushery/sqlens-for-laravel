@@ -163,7 +163,7 @@ abstract class AbstractPatchLevelRule extends AbstractSchemaObjectSecurityRule i
      *
      * Shared, because all three gaps say the same thing in the end — the comparison did not happen —
      * and differ only in why. Three hand-written near-identical paragraphs would drift, and the
-     * drift would show up as one of them quietly losing the sentence that keeps it from reading
+     * drift would show up as one of them losing the sentence that keeps it from reading
      * like a pass.
      */
     private function gap(PatchAssessment $assessment): string

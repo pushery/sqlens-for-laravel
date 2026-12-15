@@ -13,7 +13,7 @@ use Pushery\SQLens\Findings\Outcome;
  *
  * {@see Finding::settledBySecondReading()} is the only way a finding's outcome changes after it is
  * built, and it goes one way: undetermined to fail, when an independent reading settles what the
- * first one could not decide. Everything else — a pass talked into a failure, a failure quietly
+ * first one could not decide. Everything else — a pass talked into a failure, a failure
  * downgraded, a second promotion of something already settled — is refused here rather than
  * absorbed.
  *

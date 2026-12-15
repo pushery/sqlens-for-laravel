@@ -160,7 +160,7 @@ final readonly class ViolationLogger
      * The level this record goes out at: the profile's, raised by a security severity.
      *
      * Raised and never LOWERED. A profile that logs at `error` has said what it wants to see, and a
-     * severity quietly demoting a record below that would hide it from the filter somebody set up.
+     * severity demoting a record below that would hide it from the filter somebody set up.
      */
     private function level(GuardProfile $profile, Violation $violation): string
     {

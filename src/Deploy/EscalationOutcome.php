@@ -11,7 +11,7 @@ use Pushery\SQLens\Findings\Finding;
  *
  * ## Why two lists and not one
  *
- * The two halves belong to different guarantees, and merging them would quietly break the stronger
+ * The two halves belong to different guarantees, and merging them would break the stronger
  * one. A predeploy run promises that the ids in its LINT half are a subset of what `sqlens:lint`
  * reports — everything the gate says, CI could have said, only quieter. An id that only exists when
  * a database is reachable would be undeterminable in CI and unreproducible anywhere else.

@@ -260,7 +260,7 @@ final readonly class AuditRunner implements AuditRuns
         }
 
         // Before anything connects. A typo in an ignore list must not surface after twenty seconds
-        // of catalog reading, and it must not surface as a rule that quietly kept firing while the
+        // of catalog reading, and it must not surface as a rule that kept firing while the
         // project believed it was off — which is what an unvalidated id does, for months, because
         // a pattern matching nothing looks exactly like a pattern whose findings are gone.
         //
@@ -411,7 +411,20 @@ final readonly class AuditRunner implements AuditRuns
             return $this->refusedEngine($engine, $target, $context, $activeLevel, $overrides, $activeCategories, $today);
         }
 
-        $snapshot = $readers->catalog->read($this->request($target->connection));
+        // The reading's own time budget is the one failure caught here. Every reading after the
+        // privilege probe turns it into a skip of its own and goes on; the first readings fix the
+        // scope and the server's version, so when one of them reaches the budget there is no catalog
+        // to name a skip in, and the run reports that nothing was read rather than ending with the
+        // exception. Any other error stays what it is.
+        try {
+            $snapshot = $readers->catalog->read($this->request($target->connection));
+        } catch (Throwable $error) {
+            if (! $readers->session instanceof ReaderSession || ! $readers->session->isOwnTimeout($error)) {
+                throw $error;
+            }
+
+            return $this->catalogOverBudget($readers->session, $target, $context, $activeLevel, $overrides, $activeCategories, $today);
+        }
 
         // Read BESIDE the catalog, through the contract's own accessor, and joined onto the tables
         // here. Deliberately not part of the snapshot: usage counters move while the schema stands
@@ -634,6 +647,13 @@ final readonly class AuditRunner implements AuditRuns
             // A scope that admits no rule read the catalog and asked nothing about it.
             examined: $rules !== [],
             readPaths: $this->readPaths($subjects),
+            // The tables the reading covered, in the schemas the configuration scopes it to. A run
+            // over a connection whose tenant tables stand in another schema reads fewer, and the
+            // header says so where a reader of `fail` already looks.
+            subjectCount: count(array_filter(
+                $snapshot->objects,
+                static fn (SchemaObject $object): bool => $object->type === SchemaObjectType::Table,
+            )),
         );
     }
 
@@ -919,7 +939,7 @@ final readonly class AuditRunner implements AuditRuns
      * One path rather than two, deliberately. The active set and the deprecated-in-scope set have to
      * answer the same question — "would this run have reached the rule" — and a second copy of the
      * chain would drift the first time a fourth axis is added, in the direction that reads as
-     * success: the notice would quietly stop mentioning rules the run really did drop.
+     * success: the notice would stop mentioning rules the run really did drop.
      *
      * @param  list<Rule>  $candidates
      * @param  list<Category>  $categories
@@ -1203,6 +1223,50 @@ final readonly class AuditRunner implements AuditRuns
             $level,
             0,
             [AuditNotices::serverUnreachable($this->redactor->fromThrowable($error), $target, $context)],
+            $overrides,
+            $activeCategories,
+            $today,
+        );
+    }
+
+    /**
+     * The run stops: the catalog's first readings reached the time budget this run set for itself.
+     *
+     * Those readings decide which schemas are in scope and which server answered, so nothing after
+     * them can run, and no rule has a subject. The run says that the catalog was not read, under the
+     * family every unread part of a catalog reports in, and goes out as undetermined like an
+     * unreachable server: 3 under `--strict`, 0 otherwise, never 1.
+     *
+     * @param  list<string>  $activeCategories
+     */
+    private function catalogOverBudget(
+        ReaderSession $session,
+        InstanceTarget $target,
+        SubjectContext $context,
+        int $level,
+        RunOverrides $overrides,
+        array $activeCategories,
+        Today $today,
+    ): AuditOutcome {
+        $skip = CatalogSkip::for(
+            SchemaObjectType::Schema,
+            'the catalog',
+            SkipReason::BudgetExceeded,
+            sprintf(
+                'reading the schemas in scope and the server\'s version reached a time limit this run set '
+                .'for itself (statement_timeout %d ms, lock_timeout %d ms), so no rule had anything to '
+                .'judge — the server was not at fault',
+                $session->budget()->statementTimeoutMs,
+                $session->budget()->lockTimeoutMs,
+            ),
+        );
+
+        return $this->outcome(
+            $target,
+            $context,
+            $level,
+            0,
+            [AuditNotices::skipped($skip, $target, $context, $this->skipSentences->for($skip, $target->driver))],
             $overrides,
             $activeCategories,
             $today,
@@ -1600,7 +1664,7 @@ final readonly class AuditRunner implements AuditRuns
      * What the committed debt account and the live catalog say about each other, as findings.
      *
      * Silent when the project has not adopted the account. Otherwise every recorded debt gets one of
-     * three answers, and the third — the object could not be found — is REPORTED rather than quietly
+     * three answers, and the third — the object could not be found — is REPORTED rather than
      * treated as settled: a dropped table, a schema this run never looked at, and a role without the
      * privilege all look identical from here, and none of them is a paid debt.
      *
@@ -1752,6 +1816,7 @@ final readonly class AuditRunner implements AuditRuns
      * @param  list<Rule>  $askedRules  the rules this run applied once its gates had spoken; none on a path that refused before judging
      * @param  bool  $examined  whether the run read the instance and asked its rules about it
      * @param  list<string>|null  $readPaths  the object paths the run read; null on a path that read nothing, where no ignore pattern is judged
+     * @param  int|null  $subjectCount  the tables the run read; null on a path that read none
      */
     private function outcome(
         InstanceTarget $target,
@@ -1771,6 +1836,7 @@ final readonly class AuditRunner implements AuditRuns
         array $askedRules = [],
         bool $examined = false,
         ?array $readPaths = null,
+        ?int $subjectCount = null,
     ): AuditOutcome {
         // Sorted by the pair a reader navigates with — where it is, then which rule said it. The
         // rule id breaks ties inside one object so two runs cannot swap two findings on one table.
@@ -1799,7 +1865,7 @@ final readonly class AuditRunner implements AuditRuns
 
         // A missing tool is never silent, even in the non-strict path: it becomes a named
         // undetermined saying what it would have added, so the run reports "fewer checks ran"
-        // instead of quietly running fewer. Identical text to the lint route, from the same class.
+        // instead of running fewer without saying so. Identical text to the lint route, from the same class.
         foreach ($diagnostics as $diagnostic) {
             if ($diagnostic->isMissing()) {
                 $findings[] = MissingToolNotice::for(AuditNotice::MissingTool, $diagnostic, $target->connection, $this->manifest->root(), $subjectContext);
@@ -1897,6 +1963,10 @@ final readonly class AuditRunner implements AuditRuns
             sealedBy: $sealedBy,
             sessionTimeouts: $sessionTimeouts,
         );
+
+        if ($subjectCount !== null) {
+            $context = $context->withSubjectCount($subjectCount);
+        }
 
         // A baseline entry that matched nothing is always carried into the result above; this is the
         // second half of the answer, and it is a project's to give. `report` (the default) leaves the

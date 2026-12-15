@@ -82,10 +82,9 @@ final readonly class JustificationCoverage
 
         foreach ($node->get(JustificationCollector::class) as $perFile) {
             foreach ($perFile as $entry) {
-                // Positive form, and it is not a style choice: the collector answers `array|null`
-                // and PHPStan filters the nulls, so a `! is_array(…) { continue; }` is a line no run
-                // can enter — which the 100% floor reports as uncovered and no honest test can
-                // close. The shape this was lifted from wrote it this way for the same reason.
+                // Positive form: the collector answers `array|null` and PHPStan filters the nulls,
+                // so a `! is_array(…) { continue; }` would guard a case that cannot occur. The shape
+                // this was lifted from is written the same way.
                 if (is_array($entry)) {
                     foreach ($interpolationChannel ? $entry['interpolationNames'] : $entry['names'] as $name) {
                         $names[] = $name;

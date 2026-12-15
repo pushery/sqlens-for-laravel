@@ -18,7 +18,7 @@ use Pushery\SQLens\Reporting\CredentialRedaction;
  * JSON envelope, to SARIF and to a CI annotation, and none of those has a redactor.
  *
  * Fixing that inside the reporter would have meant a masker per surface — several sets of patterns
- * agreeing for a long time and then disagreeing once, quietly, in whichever direction nobody looks.
+ * agreeing for a long time and then disagreeing once, unnoticed, in whichever direction nobody looks.
  * So the patterns live here, in the domain, and both the reporter and {@see StatementExcerpt} read
  * them.
  *

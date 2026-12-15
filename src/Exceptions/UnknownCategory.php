@@ -9,8 +9,8 @@ use Pushery\SQLens\Categories\Category;
 
 /**
  * A `--category` (or `sqlens.categories`) value was given that names no known
- * category — a user misconfiguration, never a silently dropped filter token. A
- * quietly ignored typo would let a run filter to nothing and read as "clean", the
+ * category — a user misconfiguration, never a silently dropped filter token. An
+ * ignored typo would let a run filter to nothing and read as "clean", the
  * exact false green this package refuses. The message lists every valid category so
  * the fix is obvious. Maps to the misconfiguration exit status.
  */

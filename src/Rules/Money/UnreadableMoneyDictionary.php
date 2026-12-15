@@ -10,7 +10,7 @@ use RuntimeException;
  * The money-column dictionary could not be read, or is not the shape this build implements.
  *
  * Thrown rather than degraded to an empty list, and the direction is the point: an empty dictionary
- * makes the rule silent while every test about the rule still passes. A heuristic that quietly stops
+ * makes the rule silent while every test about the rule still passes. A heuristic that stops
  * finding anything is indistinguishable from a codebase that has nothing to find.
  */
 final class UnreadableMoneyDictionary extends RuntimeException

@@ -310,9 +310,11 @@ final readonly class RunContext
         public ?string $guardProfile = null,
         /**
          * How many subjects this run actually looked at — the DENOMINATOR behind every count above.
+         * A lint run counts the migration files it read, an audit the tables of the catalog it read,
+         * in the schemas the configuration scopes the reading to.
          *
          * Null means the producer does not state one, which is a different answer from zero: an
-         * audit reads a catalog rather than a file list and has no honest number to give here.
+         * audit that refused before it read the catalog has no honest number to give.
          *
          * It exists because "nothing found" and "almost nothing read" print identically without it.
          * Measured in a consuming project: `--path=database/migrations` reads one directory level,

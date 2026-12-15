@@ -32,7 +32,7 @@ use Pushery\SQLens\Subjects\SubjectContext;
  * unbuildable without a canonical form; this decorator is what fills that form,
  * so the two together mean a run either has canonical SQL for a statement or the
  * migration is honestly `undetermined` — there is no third state where a rule
- * quietly matches on `values (1)` spacing.
+ * matches on `values (1)` spacing.
  *
  * Determinism lives here too: the substitution renders values locale- and
  * engine-independently, and the canonicalization collapses the formatting the

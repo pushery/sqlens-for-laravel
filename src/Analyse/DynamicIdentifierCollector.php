@@ -115,9 +115,10 @@ final readonly class DynamicIdentifierCollector implements Collector
             return null;
         }
 
-        // The DIRECTION argument is judged with the column: `orderBy($col, $dir)` puts both into the
+        // The direction argument is judged with the column: `orderBy($col, $dir)` puts both into the
         // grammar, and a direction taken from the request is the same defect in a smaller place.
-        $judged = array_values(array_slice($arguments, 0, 2));
+        // `groupBy()` takes any number of columns, and each of them reaches the grammar.
+        $judged = array_values($method === 'groupBy' ? $arguments : array_slice($arguments, 0, 2));
 
         $verdicts = array_map(
             fn (Arg $argument): ParameterizationVerdict => $this->analyzer->classify($argument->value, null, $scope),

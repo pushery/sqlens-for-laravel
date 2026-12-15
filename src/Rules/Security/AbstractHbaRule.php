@@ -47,7 +47,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  *
  * A security finding is weighed on the RISK axis. Its level says only "no run excludes it", and a
  * project wanting fewer security findings raises `security.min_severity` — one dial, stated once,
- * rather than a level that would quietly take the whole category with it. It is also why an
+ * rather than a level that would take the whole category with it. It is also why an
  * escalation in this family is a second RULE rather than a variable severity: severity is metadata on
  * the rule, so `trust` over the network and `trust` on a Unix socket are two ids, not one id with a
  * conditional.

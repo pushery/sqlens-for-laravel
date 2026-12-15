@@ -73,7 +73,7 @@ final readonly class CatalogReaders
          * It travels here rather than through a factory of its own, and that is the whole of the
          * deploy suite's resolution story: one registration point, one session, one place where a
          * driver key becomes a set of readers. A second mechanism beside this one would be free to
-         * disagree with it about which driver answers — and it would disagree quietly, because both
+         * disagree with it about which driver answers — and nothing would show the disagreement, because both
          * would look right in isolation.
          *
          * The session sharing matters as much here as anywhere else. A statistics reading taken on

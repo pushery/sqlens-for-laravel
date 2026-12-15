@@ -13,7 +13,7 @@ use JsonException;
  * second time. A rule's category, level, severity, downtime class and documentation address
  * already have exactly one description in this package, and the artifact holding it is kept
  * byte-identical to the code by its own test. A second walk would be a second thing to keep in
- * step, and the two would agree for a long time before disagreeing once, quietly.
+ * step, and the two would agree for a long time before disagreeing once, unnoticed.
  *
  * It also ships, which is the practical half: a consuming application reads this out of `vendor/`
  * without a documentation directory, a driver boot or a connection.

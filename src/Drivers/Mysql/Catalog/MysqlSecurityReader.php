@@ -44,7 +44,7 @@ use stdClass;
  * - `information_schema.USER_PRIVILEGES` is **not** the fallback it looks like: it never errors, it
  *   silently narrows to what the caller may see — 94 rows for root, **1** for an application user.
  *   Reading it after a `1142` would turn a refusal into a confident, wrong answer, which is worse than
- *   the refusal. So there is no fallback path, and the refusal stands as a named skip.
+ *   the refusal. So there is no fallback path, and the refusal remains a named skip.
  * - `SHOW GRANTS` is not a fallback either: it answers for the CURRENT account only.
  *
  * ## The plugin is the hash type here
@@ -924,8 +924,7 @@ final readonly class MysqlSecurityReader implements SecurityReader
     {
         foreach ($grants as $row) {
             // Joined rather than walked with a scalar guard: `SHOW GRANTS` returns one text column per
-            // row, so a per-value `is_scalar` branch is a line nothing can reach — and an unreachable
-            // branch under a 100% floor is a line that has to be either exercised or removed.
+            // row, so a per-value `is_scalar` branch is a line nothing can reach.
             $grant = strtoupper(implode(' ', array_map(
                 strval(...),
                 array_filter(get_object_vars((object) $row), is_scalar(...)),

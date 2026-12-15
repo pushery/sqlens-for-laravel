@@ -318,7 +318,11 @@ final readonly class SecuritySubjects
      * The schemas a routine's own `search_path` names, in order, as the server stored them.
      *
      * Read from the reader's settings list rather than re-parsed from a catalog string: the reader
-     * already split `proconfig`, and a second parser is a second thing to be wrong.
+     * already split `proconfig` into its settings. The value of one setting is the list as PostgreSQL
+     * writes it back: names separated by commas, each in double quotes when it needs them, with `""`
+     * for a quote inside. A comma inside the quotes belongs to the name, so
+     * `SET search_path = 'pg_catalog, pg_temp'`, which PostgreSQL stores as the one name
+     * `"pg_catalog, pg_temp"`, is one schema here and not a path that ends with pg_temp.
      *
      * @return list<string>
      */
@@ -329,12 +333,16 @@ final readonly class SecuritySubjects
                 continue;
             }
 
-            $value = substr($setting, strlen('search_path='));
+            preg_match_all('/"(?:[^"]|"")*"|[^,"]+/', substr($setting, strlen('search_path=')), $entries);
 
             return array_values(array_filter(array_map(
-                static fn (string $part): string => trim($part, " \t\"'"),
-                explode(',', $value),
-            ), static fn (string $part): bool => $part !== ''));
+                static function (string $entry): string {
+                    $entry = trim($entry);
+
+                    return str_starts_with($entry, '"') ? str_replace('""', '"', substr($entry, 1, -1)) : $entry;
+                },
+                $entries[0],
+            ), static fn (string $entry): bool => $entry !== ''));
         }
 
         return [];
@@ -407,7 +415,9 @@ final readonly class SecuritySubjects
                 // the schemas in it somebody else may create in, and whether `pg_temp` is anything but
                 // the last entry, missing included. Only a pinned path on an engine that has one can be
                 // judged: a MySQL routine has no search path, and no `pg_temp` to be missing from it.
-                'path_schemas_others_may_create_in' => implode(',', $writable),
+                // Separated by NUL, the one character a PostgreSQL name cannot hold: a quoted name may
+                // hold a comma, and a comma-joined list would split it again on the way to the rule.
+                'path_schemas_others_may_create_in' => implode("\0", $writable),
                 'pg_temp_not_last' => $routine->pathConfigurable && $routine->pinsSearchPath()
                     && ($temp === false || $temp !== count($path) - 1),
                 'readability' => $routine->readability->state->value,

@@ -721,7 +721,7 @@ enum UndeterminedReason: string
      * A column draws from a sequence it owns, but through a default that is not
      * the shape `serial` produces — `COALESCE(nextval('s'), 1)` rather than the
      * bare call. Both readings would be wrong: an identity column cannot express
-     * a wrapped default, so advising the conversion would quietly change what the
+     * a wrapped default, so advising the conversion would change what the
      * column defaults to, and staying silent would report a schema as checked
      * where the one question worth asking went unanswered.
      */
@@ -1015,7 +1015,7 @@ enum UndeterminedReason: string
      * the loader expects, whichever of the three candidate paths it came from.
      *
      * The patch-currency check has nothing to compare a server version against without it, and
-     * "nothing to compare against" is not "up to date". Loaded quietly, a missing advisory file
+     * "nothing to compare against" is not "up to date". Loaded without an error, a missing advisory file
      * would turn every server into a clean one, which is the reading a person makes and the one
      * this package exists to prevent: the check that cannot run must say so.
      *

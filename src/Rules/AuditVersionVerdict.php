@@ -11,7 +11,7 @@ namespace Pushery\SQLens\Rules;
  * run" would collapse two very different situations into one: a rule deliberately not written for
  * this server, and a rule nobody could judge because the server's version is unknown. The first is
  * correct silence; the second is an answer the run does not have — and reporting them the same way
- * is how a level gate quietly shrinks without anyone noticing.
+ * is how a level gate shrinks without anyone noticing.
  */
 enum AuditVersionVerdict: string
 {

@@ -146,7 +146,7 @@ final readonly class MysqlSettingCrossFactCollector implements SettingCrossFactC
         } catch (Throwable $exception) {
             // The arm this fact exists for. On a managed MySQL a refused grant read is the ordinary
             // case, and the rule that consumes this must report that it could not check rather than
-            // quietly declining to escalate — those two are the same silence otherwise.
+            // declining to escalate and reporting nothing — those two are the same silence otherwise.
             return $facts->withUnavailable(
                 'local_infile',
                 self::FILE_PRIVILEGE_ACCOUNTS,

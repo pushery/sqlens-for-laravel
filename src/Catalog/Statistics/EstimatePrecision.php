@@ -42,7 +42,7 @@ enum EstimatePrecision: string
      * MySQL has no counterpart. Its data length is pages allocated multiplied by page size, which
      * approximates allocation rather than measuring content, so a table just emptied still reports
      * the pages it holds. A consumer that assumed "a byte count is exact" would therefore be right
-     * on one engine and quietly wrong on the other — which is why the same quantity can arrive here
+     * on one engine and wrong on the other — which is why the same quantity can arrive here
      * in either class, decided by the driver that read it.
      */
     case ExactAtReadTime = 'exact_at_read_time';

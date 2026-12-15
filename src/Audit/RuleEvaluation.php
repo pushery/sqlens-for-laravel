@@ -96,7 +96,7 @@ final readonly class RuleEvaluation
      * A rule that declares nothing judges whatever it is handed — true for every table rule, and the
      * only reading of silence that is not a guess. A test keeps it true: a rule whose body narrows
      * by type and does not declare fails it,
-     * because otherwise the default would quietly start meaning "we did not check".
+     * because otherwise the default would start meaning "we did not check".
      */
     private static function judges(Rule $rule, SchemaObject $object): bool
     {

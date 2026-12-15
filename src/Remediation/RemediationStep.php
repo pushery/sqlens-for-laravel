@@ -69,11 +69,11 @@ final readonly class RemediationStep
      *
      * Only the names this class declares, and only from values the caller measured. An unknown
      * placeholder, or one whose value is empty, is left standing rather than blanked: a template
-     * that quietly lost a table name would read as a complete statement about the wrong object,
+     * that lost a table name would read as a complete statement about the wrong object,
      * which is worse than one that visibly still has a hole in it.
      *
      * Each value is written for the place it stands in, a string literal of the SQL or a string of
-     * the snippet, and one that cannot be written safely there stands as its placeholder too. See
+     * the snippet, and one that cannot be written safely there stays a placeholder too. See
      * {@see PlaceholderFill}.
      *
      * @param  array<string, string>  $context  placeholder name => value, without the braces

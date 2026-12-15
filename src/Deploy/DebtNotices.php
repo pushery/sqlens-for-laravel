@@ -80,7 +80,7 @@ final class DebtNotices
      * A pass rather than a silence, and this is the shape that reservation exists for: the thing
      * that would normally be wrong is present in the file and cannot bite, and a reader deserves to
      * be told so rather than left to notice an absence. It is also what tells somebody the ledger
-     * is behind — an account that quietly kept settled debts would overstate what a project owes.
+     * is behind — an account that kept settled debts would overstate what a project owes.
      */
     public static function resolved(CollectedDebt $debt, string $driver, string $connection, SubjectContext $context): Finding
     {

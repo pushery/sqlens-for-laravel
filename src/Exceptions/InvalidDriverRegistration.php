@@ -10,7 +10,7 @@ use LogicException;
  * A driver was registered in a way that is a programming error: a key already
  * taken, or a reserved key that would smuggle a non-goal engine past the
  * unsupported path. Both fail loud — a silently overwritten driver, or a MariaDB
- * quietly served MySQL-alien rules, is exactly the bug nobody notices.
+ * served MySQL-alien rules, is exactly the bug nobody notices.
  */
 final class InvalidDriverRegistration extends LogicException
 {

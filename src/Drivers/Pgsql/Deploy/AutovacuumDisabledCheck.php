@@ -41,7 +41,7 @@ use Throwable;
  * **The run's own estimates stand on sand.** A table without autovacuum keeps its dead rows, so its
  * file size stops predicting what a rewrite will copy, and its row estimate goes stale with it —
  * autovacuum is what triggers most `ANALYZE` runs. Every duration and size this report states about
- * that table is derived from exactly those two numbers, so they are quietly the least trustworthy
+ * that table is derived from exactly those two numbers, so they are the least trustworthy
  * figures in it. That is a statement about the REPORT, which is why it belongs in the report.
  *
  * **And the vacuum arrives anyway.** The setting defers rather than avoids: once the table crosses

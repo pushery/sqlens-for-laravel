@@ -374,7 +374,7 @@ final class PostdeployCommand extends Command
         // on a clean exit code is exactly the silent green this package refuses — and it would be
         // the quietest kind, because the document says the right thing and only the pipeline is
         // told otherwise.
-        // The overrun joins the two below rather than sitting quietly in the document, for the
+        // The overrun joins the two below rather than sitting in the document unread, for the
         // reason they are there: a `fail` that a pipeline is never told about is a `fail` nobody
         // acts on. Nothing is blocked either way — the deploy has already happened, and this
         // command's exit code has always been a report about work already done.

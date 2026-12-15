@@ -16,7 +16,7 @@ use Pushery\SQLens\Exceptions\InvalidRuleEvidence;
  * not named here — the driver-isolation guard forbids the MySQL driver from reaching for a
  * PostgreSQL-driver name, even in a doc comment): the bundled data artifacts share the "a
  * shipped data file could not be read as written" contract ({@see InvalidRuleEvidence}), and
- * a malformed file is an ERROR, never an empty result that would quietly weaken every rule
+ * a malformed file is an ERROR, never an empty result that would weaken every rule
  * that reads it. An unknown field is rejected, not ignored,
  * so a typo cannot smuggle a silently-dropped fact into a shipped artifact, and an entry
  * without a source is refused — provenance is enforced by the reader, not only the schema.
@@ -109,7 +109,7 @@ final readonly class OnlineDdlMatrix
         }
 
         // A shipped facts file with no facts in it is a defect, not a legitimate state. Loaded
-        // quietly it would answer every operation with "not classified" — an undetermined for
+        // without an error it would answer every operation with "not classified" — an undetermined for
         // everything, which reads like a cautious tool rather than a missing file.
         if ($entries === []) {
             throw InvalidRuleEvidence::malformed($origin, 'entries', 'at least one entry — a matrix with none classifies nothing');

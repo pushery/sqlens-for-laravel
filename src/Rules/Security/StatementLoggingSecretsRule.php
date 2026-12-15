@@ -134,13 +134,9 @@ final class StatementLoggingSecretsRule extends AbstractSettingSecurityRule
             return null;
         }
 
-        // An if, not a ternary, and that is a MEASUREMENT rather than a style preference.
-        //
-        // pcov reports the continuation lines of a multi-line ternary arm as UNCOVERED even when the
-        // arm demonstrably runs: with this written as `$x = cond ? 'a'.'b' : ''`, the empty arm was
-        // counted and the two-line arm was not, while a probe proved `all` produces the sentence and
-        // `mod` does not. The 100% floor then fails over FORMATTING, and the next reader goes looking
-        // for a missing test that does not exist. Both arms are ordinary statements now.
+        // An if, not a ternary: a line-based coverage driver reports the continuation lines of a
+        // multi-line ternary arm as unexecuted even when the arm runs, so both arms are ordinary
+        // statements.
         $everyRead = '';
 
         if ($value === 'all') {

@@ -32,7 +32,7 @@ final readonly class ConnectionSeparation
          *
          * Separate from {@see self::$runtime}, which is only the NAME under which a project filed
          * the connection. Two names are not two identities, and the gap between them is where the
-         * measure this type exists to check quietly stops being taken.
+         * measure this type exists to check stops being taken unnoticed.
          */
         public ?string $runtimeIdentity = null,
         /** The same for the migration connection: who it is, not what it is called. */

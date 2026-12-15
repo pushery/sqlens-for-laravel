@@ -10,7 +10,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * An object type one side could not read, and therefore a part of the schema this run did not
  * compare.
  *
- * ## Why this is a first-class part of the result and not a log line
+ * ## Why this is part of the result and not a log line
  *
  * A comparison that could not see indexes and reported no index drift has said something false. The
  * whole point of the three-valued model is that "I looked and they match" and "I could not look"

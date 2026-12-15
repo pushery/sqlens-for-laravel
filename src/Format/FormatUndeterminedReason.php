@@ -60,7 +60,7 @@ enum FormatUndeterminedReason: string
      * A style option this backend cannot express.
      *
      * Reported rather than silently ignored, and that is the whole point of having it: a formatter
-     * that quietly dropped `leading_commas` would produce output a project did not ask for and no
+     * that dropped `leading_commas` would produce output a project did not ask for and no
      * signal that it had happened — and the next run would rewrite every file again.
      */
     case StyleNotExpressible = 'format_style_not_expressible';

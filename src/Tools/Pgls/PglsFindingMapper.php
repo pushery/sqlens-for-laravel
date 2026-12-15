@@ -124,7 +124,7 @@ final readonly class PglsFindingMapper
     /**
      * The tool could not be run, or could not be read — reported under the adapter's own id.
      *
-     * Never silence. A security suite that quietly drops the checks it could not run reports a
+     * Never silence. A security suite that drops the checks it could not run reports a
      * database as examined when it was not, which is the single failure this package is built to
      * refuse.
      */

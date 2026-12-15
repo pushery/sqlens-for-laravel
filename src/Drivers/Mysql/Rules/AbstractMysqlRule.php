@@ -29,7 +29,7 @@ use Pushery\SQLens\Rules\VersionWindow;
  * version window, the behaviors it reports were measured on 8.4, and the driver refuses to run
  * against anything older. A rule that left its window unbounded would be claiming to hold on
  * versions nobody checked it against, which is the cargo-cult the version axis exists to prevent.
- * Declared once, so no rule can forget it and none can quietly disagree.
+ * Declared once, so no rule can forget it and none can disagree unnoticed.
  */
 abstract class AbstractMysqlRule extends AbstractSafetyRule
 {

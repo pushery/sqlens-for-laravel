@@ -26,7 +26,7 @@ use Pushery\SQLens\Exceptions\InvalidPreScanCatalog;
  *    same file.
  *
  * Validation is total and loud. A missing key, a wrong type, an unparseable
- * target, a duplicate — each is a named error at load. A catalog that quietly
+ * target, a duplicate — each is a named error at load. A catalog that
  * dropped half its entries would leave the pre-scan blind on exactly the
  * surfaces it exists to watch, and it would look green while doing it.
  */

@@ -116,9 +116,8 @@ final readonly class FindingEscalation
                 return $this->escalator->escalate(
                     $finding,
                     $operation,
-                    // One line, and the shape is load-bearing: a standalone `: null,` compiles to no
-                    // opcode of its own, pcov never records it, PHPUnit counts it as executable, and a
-                    // 100% floor is then permanently red on a line no test can reach.
+                    // One line: a standalone `: null,` compiles to no opcode of its own, so a line-based
+                    // coverage driver never records it while it still counts as executable.
                     $table instanceof TableStatistics ? StatisticsContext::of($table->rows, $table->totalBytes) : null,
                 );
             },

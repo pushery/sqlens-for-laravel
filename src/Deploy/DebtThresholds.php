@@ -86,7 +86,7 @@ final readonly class DebtThresholds
      * Read loudest-first so a configuration whose numbers are not ascending still answers with the
      * strongest band that applies rather than the first one in declaration order. Such a
      * configuration is a config error and is reported as one — but a value object asked a question
-     * answers it, instead of quietly picking the weaker reading of a file somebody already got
+     * answers it, instead of picking the weaker reading of a file somebody already got
      * wrong.
      */
     public function tierFor(int $ageInDays): ?DebtTier

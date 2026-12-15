@@ -33,7 +33,7 @@ use Pushery\SQLens\Findings\UndeterminedReason;
  * would emit, which is exactly what a rule about `down()` needs and the only thing primum
  * non nocere permits it to take.
  *
- * ## The unreadable case is a first-class value, not an empty list
+ * ## The unreadable case is a value of its own, not an empty list
  *
  * A leg whose statements could not be canonicalized has to be distinguishable from a leg
  * that emits nothing — otherwise a rollback SQLens could not read would report as a

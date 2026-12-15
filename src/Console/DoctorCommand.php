@@ -54,10 +54,10 @@ final class DoctorCommand extends Command
     /**
      * The two formats this command implements, and the only two it accepts.
      *
-     * Its own pair rather than the reporter registry's four, deliberately: doctor reports the
+     * Its own pair rather than the reporter registry's formats, deliberately: doctor reports the
      * ENVIRONMENT — tool versions, server versions — not findings, so there is no result for a
      * GitHub annotation or a SARIF log to describe. Routing it through the registry would make it
-     * accept two formats it cannot produce, which is the same defect as hiding one it can.
+     * accept formats it cannot produce, which is the same defect as hiding one it can.
      *
      * @var list<string>
      */

@@ -120,7 +120,7 @@ final readonly class PretendErrorRule implements CaptureRule
         $detail = $result->failureDetail ?? 'the capture recorded no further detail';
 
         // The project root comes out first. The configured values are taken out wherever a host, a
-        // user or a database name stands as a word of its own, and a project often lives in a
+        // user or a database name is a word of its own, and a project often lives in a
         // directory named like its database: redacted first, that name would cut the root apart and
         // leave the rest of the absolute path in the message.
         $detail = str_replace(rtrim($projectRoot, '/').'/', '', $detail);

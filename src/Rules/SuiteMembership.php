@@ -14,7 +14,7 @@ use Pushery\SQLens\Exceptions\InvalidRule;
  * composes all four.
  *
  * A rule that declares no suite is a configuration error, not a silent skip:
- * runsIn() throws InvalidRule rather than quietly returning false, so a rule can
+ * runsIn() throws InvalidRule rather than returning false, so a rule can
  * never vanish from every run by declaring an empty suite list.
  */
 final class SuiteMembership

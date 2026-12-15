@@ -8,7 +8,7 @@ namespace Pushery\SQLens\Capture;
  * Why a `--file` fast-path run could not name its one subject. Every case is a
  * misconfiguration, not a skip and never a silent empty result: `--file` is a
  * deliberate request to lint one migration, so a path that does not resolve to one
- * is a named error the user has to fix, not a run that quietly checked nothing.
+ * is a named error the user has to fix, not a run that checked nothing.
  *
  * `--file` is not a general-purpose file linter — a path outside the configured
  * migration paths is refused rather than captured, so the fast path can never be

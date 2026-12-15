@@ -25,8 +25,8 @@ use Pushery\SQLens\Subjects\SchemaObject;
  * would do — which lock it takes, how long it holds it, whether it rewrites a table. On a server
  * where writes are refused before any of that, those statements are still true about the SQL and no
  * longer true about this instance. The finding therefore says so explicitly rather than reporting a
- * setting and leaving the reader to notice the implication, because a report that quietly changes
- * meaning is worse than one that is wrong out loud.
+ * setting and leaving the reader to notice the implication, because a report that changes
+ * meaning without a word is worse than one that is wrong out loud.
  *
  * ## Why it is separate from the isolation rule
  *

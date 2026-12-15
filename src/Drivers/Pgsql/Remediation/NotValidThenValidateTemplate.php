@@ -94,6 +94,15 @@ final readonly class NotValidThenValidateTemplate
     }
 
     /**
+     * The sequence for a constraint the caller has established is `NOT VALID`-capable, a CHECK: what
+     * {@see self::forConstraint()} answers for that shape, without the branch that promotes an index.
+     */
+    public function forNotValidCapable(MigrationStatementView $statement, string $ruleId, DowntimeClass $downtimeClass): RemediationPayload
+    {
+        return $this->notValidThenValidate($statement, $ruleId, $downtimeClass);
+    }
+
+    /**
      * The SECOND half alone — for an open end the run found, where step one already happened.
      *
      * `ADD CONSTRAINT … NOT VALID` was the right thing to do, and the debt rule that reports this is

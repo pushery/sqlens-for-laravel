@@ -145,7 +145,7 @@ final readonly class ReaderConnectionFactory
         $existing = $this->config->get('database.connections.'.$name);
 
         // A cached connection whose host is not the one this run pinned is the wrong server, and
-        // reusing it would answer a question about a database nobody asked about — quietly, because
+        // reusing it would answer a question about a database nobody asked about, with nothing to show it, because
         // the name is identical. Rebuilt instead: the name is part of the contract
         // ({@see self::sourceOf()}) and so cannot carry the host, which leaves purging as the only
         // way for a second pin in one process to actually take effect.

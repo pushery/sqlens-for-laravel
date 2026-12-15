@@ -84,7 +84,7 @@ final readonly class SarifDocument
         $decoded = $raw === false ? null : json_decode($raw, true);
 
         // No fallback to a hard-coded pair. A missing artifact is a broken installation, and a
-        // document that quietly declared a version nobody shipped would be worse than one that says
+        // document that declared a version nobody shipped would be worse than one that says
         // it could not be built — the same rule this package applies to every other bundled read.
         if (! is_array($decoded) || ! is_string($decoded['sarif_version'] ?? null) || ! is_string($decoded['schema_url'] ?? null)) {
             throw UnreadableSarifSchema::at($path ?? self::BUNDLED_FILE);

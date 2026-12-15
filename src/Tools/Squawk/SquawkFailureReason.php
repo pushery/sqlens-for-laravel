@@ -78,7 +78,7 @@ enum SquawkFailureReason: string
      * Reported rather than passed over, and the distinction from a disabled tool is the reason:
      * `enabled = false` says "never use this", which is a decision that needs no reminder.
      * `fast_path = false` says "use it, but not here" — the project does want these checks, so a
-     * run that quietly left them out would be a smaller check wearing the same face as a full one.
+     * run that left them out would be a smaller check wearing the same face as a full one.
      *
      * It exists because the fast path promises sub-second turnaround so a pre-commit hook stays
      * usable, and a shell-out to another program is exactly the cost that promise cannot absorb.

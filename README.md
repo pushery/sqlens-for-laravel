@@ -178,7 +178,7 @@ check reports `undetermined` with the privilege named, and the run says so — s
 That is the normal case on a managed database, not an error.
 
 The single most effective thing you can do is give migrations and runtime separate connections;
-[Read/write split](https://docs.pushery.com/sqlens-for-laravel/read-write-split/) shows the two-connection
+[Migration vs runtime connection](https://docs.pushery.com/sqlens-for-laravel/security/migration-vs-runtime-connection/) shows the two-connection
 setup. `sqlens:audit` runs as its own reader — see
 [Audit role](https://docs.pushery.com/sqlens-for-laravel/audit-role/).
 
@@ -232,7 +232,7 @@ failing build, and it is opt-in for exactly that reason.
 
 Suppression stops a finding from blocking. It does not remove it from the report and does not
 remove it from the counts — the run still says what was suppressed and by which source, so a
-baseline cannot quietly become a way of not knowing. Five sources suppress, and the first one
+baseline cannot become a way of not knowing. Five sources suppress, and the first one
 that covers a finding wins:
 
 | # | Source | What it is |
@@ -328,7 +328,7 @@ point it.
 
 **It is the only thing here that opens a network connection, and it is never a side effect of a
 check.** A run that did not ask for it works entirely from what is already on disk, and says so when
-that data is old rather than quietly treating stale as current. Where the data comes from and how to
+that data is old rather than treating stale as current. Where the data comes from and how to
 point it somewhere else is on
 [Advisory data](https://docs.pushery.com/sqlens-for-laravel/advisory-data/).
 
@@ -412,7 +412,7 @@ and levels, and reports one finding where both saw one problem.
 The [parity list](https://docs.pushery.com/sqlens-for-laravel/squawk-parity/) says where that
 leaves every one of Squawk's rules — including the ones SQLens does not cover and the ones it
 deliberately will not. It is generated from the map that ships with the package, so it cannot
-quietly become a list of only the wins.
+become a list of only the wins.
 
 Run `php artisan sqlens:doctor` to see what SQLens found on this machine — the tools, their
 versions, and for anything missing, how many checks nobody is running because of it.
@@ -434,12 +434,12 @@ a decade of schema changes — with the verdict each rule should reach annotated
 the reasoning written down beside it.
 
 The current number is **no false positive in 13 measured cases** on MySQL 8.4. The second half of
-that sentence matters more than the first: 253 of the 266 rules this build ships have no case in
+that sentence matters more than the first: 254 of the 267 rules this build ships have no case in
 the corpus yet, and PostgreSQL has no collection at all, so its rate is unknown rather than good.
 
 [False positives, measured](https://docs.pushery.com/sqlens-for-laravel/false-positive-rate/)
-carries the method, the five ways a case is classified, every blind spot by name, and the command
-that reproduces the report. That report is committed, and this paragraph is checked against it by
+carries the method, how a case is classified, every blind spot by name, and how the measurement is
+taken. That report is committed, and this paragraph is checked against it by
 the test suite — so a number that goes stale turns the suite red instead of staying published.
 
 ## Security
@@ -453,7 +453,7 @@ This package is built and maintained by [PUSHERY](https://www.pushery.com) — a
 Berlin-based studio building Laravel applications, SaaS products, and open-source
 tools.
 
-Building a Laravel UI? [WireKit](https://wirekit.app) is PUSHERY's open-source
+Building a Laravel UI? [WireKit](https://www.wirekit.app) is PUSHERY's open-source
 Livewire component kit.
 Browse the rest of our work at [pushery.com](https://www.pushery.com).
 

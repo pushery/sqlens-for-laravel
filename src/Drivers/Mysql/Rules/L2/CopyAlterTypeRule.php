@@ -315,7 +315,7 @@ final class CopyAlterTypeRule extends AbstractMysqlRule implements DeclaresOpera
             .'the change instead: add the new column, ship a release that writes both, backfill it in batches, '
             .'cut over, then drop the old one. If it must run in place, issue it as a raw statement with '
             .'ALGORITHM=INPLACE, LOCK=NONE — MySQL then refuses '
-            .'the statement rather than quietly copying the table. (A redefinition whose only change is the column\'s '
+            .'the statement rather than copying the table. (A redefinition whose only change is the column\'s '
             .'default is instant; this rule cannot tell that case apart and reports it too.)';
     }
 

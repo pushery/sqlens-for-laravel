@@ -55,7 +55,7 @@ final readonly class RemediationPayload
     // added the case, before a line of the new document existed.
     //
     // 2 since the `subject` field landed, and the version this replaced said 1 for a reason that had
-    // quietly expired — which is why the old text is not left standing to be believed.
+    // expired without anyone noticing — which is why the old text is not left standing to be believed.
     //
     // It read: "no payload of any shape has ever been RELEASED, so no consumer has a version 1 to
     // migrate away from", and it closed with "the bump obligation is live from the first tagged

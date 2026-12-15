@@ -150,7 +150,7 @@ final readonly class ServerSettingsCheck implements PreflightCheck
         $reading = new PgsqlServerSettingsReader($context->session)->read();
 
         // Read into a local, and asked about that. `succeeded()` says the same thing, but the
-        // analyzer cannot see through it to the property — and a nullsafe here would quietly write
+        // analyzer cannot see through it to the property — and a nullsafe here would write
         // "could not be read ()" on the day the two disagree.
         if ($reading->failure instanceof UndeterminedReason) {
             return CheckResult::undetermined(

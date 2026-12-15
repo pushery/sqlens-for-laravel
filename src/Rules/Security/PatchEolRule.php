@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushery\SQLens\Rules\Security;
 
 use Override;
+use Pushery\SQLens\Rules\DerivesSeverity;
 use Pushery\SQLens\Security\Advisory\PatchAssessment;
 use Pushery\SQLens\Security\Advisory\PatchVerdict;
 use Pushery\SQLens\Severity\Severity;
@@ -27,7 +28,7 @@ use Pushery\SQLens\Severity\Severity;
  * as ending, at `medium`. That finding is about time left to plan rather than about exposure, so it
  * names the date and the days left and stays below the threshold a default gate blocks on.
  */
-final class PatchEolRule extends AbstractPatchLevelRule
+final class PatchEolRule extends AbstractPatchLevelRule implements DerivesSeverity
 {
     public function id(): string
     {

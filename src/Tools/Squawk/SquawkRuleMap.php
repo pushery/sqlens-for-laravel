@@ -24,7 +24,7 @@ use Pushery\SQLens\Severity\Severity;
  * error rather than an ignored key, because a field nobody reads is a fact that silently does
  * not apply, and the entry still looks complete. Likewise a mapping onto a SQLens rule id that
  * does not exist — the map would be pointing at nothing, and the finding it described would
- * quietly stop de-duplicating.
+ * stop de-duplicating without a word.
  */
 final readonly class SquawkRuleMap
 {

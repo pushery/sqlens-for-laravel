@@ -19,7 +19,7 @@ use Pushery\SQLens\Subjects\SubjectContext;
  *
  * The return is `mixed` on purpose — the Canonicalizer validates it at runtime:
  * a stage that returns anything other than those three is a contract violation
- * reported as an undetermined InvalidStageResult (itself a named, first-class
+ * reported as an undetermined InvalidStageResult (itself a named, typed
  * failure, never a silently passed-through raw string). That is exactly why the
  * return is not statically constrained to the union: the defensive path has to be
  * reachable and testable. Driver-specific stages plug in through the driver

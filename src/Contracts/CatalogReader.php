@@ -24,7 +24,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  *   than correctness.
  * - **No silent gap.** Anything in scope that could not be delivered is a named skip on the
  *   snapshot, and the snapshot says so through its completeness. A reader that dropped an object
- *   quietly would produce a clean-looking audit of a database it barely saw.
+ *   without a word would produce a clean-looking audit of a database it barely saw.
  * - **Deterministic.** The same database and the same request produce a byte-identical snapshot.
  *   The snapshot type enforces the ordering; the reader must not add non-determinism of its own
  *   (no timestamps, no server-side ordering it does not control).

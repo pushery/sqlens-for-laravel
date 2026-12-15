@@ -67,7 +67,7 @@ final readonly class ExpandContractTemplate
      * It lives here, on the engine-neutral sequence, and not on the rule that reports it — because
      * both engines' rules file under the same word, and the ledger has to see one account for one
      * open end. Put on either rule, the other would have to reach across the driver boundary to
-     * read it, or spell it a second time and quietly open a second account.
+     * read it, or spell it a second time and open a second account.
      *
      * Stable and machine-facing: it is part of an entry's derived identity, so renaming it renames
      * every debt of this kind and restarts all their ages at zero.

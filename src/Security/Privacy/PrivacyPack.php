@@ -22,7 +22,7 @@ use Pushery\SQLens\Contracts\Rule;
  * ## Not registered, rather than registered and skipped
  *
  * Switched off, the rules never enter the registry. They cost no query, no scan and no time — the
- * run does not carry them and quietly pass over them, it does not have them.
+ * run does not carry them and pass over them, it does not have them.
  *
  * That is not the same as silence. The run reports which categories were active, so a report from a
  * project with the pack off says so, and a reader can tell "checked and found nothing" from "was

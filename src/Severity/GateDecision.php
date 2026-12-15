@@ -64,7 +64,7 @@ final readonly class GateDecision
      * Measure one finding against both gates.
      *
      * Only a FAILING finding can breach a gate. A pass has nothing to breach, and an undetermined
-     * is a check that did not conclude — turning that into a gate breach here would quietly make
+     * is a check that did not conclude — turning that into a gate breach here would make
      * "we could not tell" mean "you failed", which is the `strict_undetermined` decision and belongs
      * to the project, not to this object.
      */

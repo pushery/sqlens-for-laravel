@@ -5,7 +5,7 @@ description: >
   application.
 license: MIT
 metadata:
-  author: pushery
+  author: "PUSHERY"
 ---
 
 # SQLens for Laravel
@@ -41,7 +41,8 @@ php artisan vendor:publish --tag="sqlens-lang"
 
 `config/sqlens.php` documents every option inline. The ones a new application usually
 sets first: `connection` (the database connection SQLens targets; `null` uses the
-application's default), `level` (the cumulative strictness), `profile` (the active
+application's default for the lint suite, while `sqlens:audit` takes the one supported
+connection there is and refuses to guess between several), `level` (the cumulative strictness), `profile` (the active
 environment profile), `baseline.path` (where an adopted baseline is written), and
 `strict_tools` / `strict_undetermined` (whether a missing tool or an undecided check
 fails the run).
@@ -102,8 +103,8 @@ php artisan sqlens:lint --connection=pgsql --path=database/migrations --level=4 
   migration path; it is pretend-only (not combinable with `--shadow`).
 - `--profile=local|ci|predeploy` presets an environment's strictness settings in one
   named choice. A profile is a partial override of the configuration; anything it
-  does not name keeps its configured value. `local` overrides nothing (the shipped
-  defaults are already lenient), `ci` raises the level and arms the strict flags, and
+  does not name keeps its configured value. `local` keeps the base configuration except
+  `security.min_severity`, which it sets to `critical`, `ci` raises the level and arms the strict flags, and
   `predeploy` is reserved for the deploy suite. The active profile comes from
   `--profile`, then `SQLENS_PROFILE`, then `sqlens.profile` — never from `APP_ENV`,
   so a pipeline states its gate rather than inheriting one. An unknown profile is a
@@ -469,7 +470,7 @@ guess rewrites the file for the wrong engine. Nothing to install.
 
 Three backends sit behind one seam — `pgformatter`, `sqlfluff`, and the built-in `php` core. `auto`
 picks the best **installed** one. Naming one is a promise that it is installed: a named backend that
-cannot run is refused rather than quietly replaced, because a replacement would give you output you
+cannot run is refused rather than replaced, because a replacement would give you output you
 did not ask for and the machine that *does* have the binary would rewrite every file.
 
 ### 11. Turn on runtime guardrails with one config key

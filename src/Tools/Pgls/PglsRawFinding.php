@@ -67,7 +67,7 @@ final readonly class PglsRawFinding
 
         // An unrecognized severity is a report shape nobody measured, not a mild finding. Defaulting
         // it to the gentlest level is how a tool that grew a fourth severity would have every
-        // finding at that level quietly filed as the least urgent one.
+        // finding at that level filed as the least urgent one without a word.
         if (! $mapped instanceof PglsSeverity) {
             return null;
         }

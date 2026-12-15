@@ -122,7 +122,7 @@ final readonly class SerialColumn
      * The shared encoding carries a LIST per name because most projections describe key members.
      * These three carry exactly one value each, and an entry that somehow arrived empty is dropped
      * rather than read as an empty string — a blank shape would compare unequal to `macro` and
-     * quietly land in the undetermined arm, which is the wrong place for a fact that is missing
+     * land in the undetermined arm, which is the wrong place for a fact that is missing
      * rather than unreadable.
      *
      * @return array<string, string>

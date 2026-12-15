@@ -37,7 +37,7 @@ use Pushery\SQLens\Severity\Severity;
  * A safety rule is explicitly allowed to declare a severity — the suite's audit of the rule metadata
  * accepts it in so many words — and that severity does nothing, on purpose: the level gate is what
  * measures a safety finding.
- * Reading `$finding->severity !== null` here would quietly hand such a rule a GitHub weight it was
+ * Reading `$finding->severity !== null` here would hand such a rule a GitHub weight it was
  * never meant to carry, and put it above real security findings in a security tab.
  *
  * {@see GateAxis::forCategory()} is where that question is already answered, once, for the exit code

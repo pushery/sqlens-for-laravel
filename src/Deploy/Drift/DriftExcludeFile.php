@@ -148,7 +148,7 @@ final readonly class DriftExcludeFile
      * The same set with these entries added, deduplicated by identity and sorted.
      *
      * EXISTING entries win. A regeneration must never overwrite a reason somebody wrote with the
-     * placeholder a machine writes — that would quietly erase the one field this file exists
+     * placeholder a machine writes — that would erase the one field this file exists
      * for, and it would do it on the run that was supposed to be housekeeping.
      *
      * @param  list<DriftExcludeEntry>  $additions

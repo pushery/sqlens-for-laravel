@@ -36,7 +36,7 @@ use Pushery\SQLens\Findings\UndeterminedReason;
  * read them — not even to sharpen an undetermined into a verdict. Two reasons, and the second is
  * the load-bearing one. The obvious one is scope: lag is a deploy-gate question, and the deploy
  * suite owns it. The one that matters here is that READING those views is itself the boundary
- * crossing — they are the activity reader's territory, and a second reader quietly querying them
+ * crossing — they are the activity reader's territory, and a second reader querying them
  * would both duplicate that work and make this class's promise ("one cheap fact, no state
  * inspection") untrue while every test still passed.
  */

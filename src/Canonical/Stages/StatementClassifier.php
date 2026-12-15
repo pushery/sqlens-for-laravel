@@ -45,7 +45,7 @@ use Pushery\SQLens\Subjects\SubjectContext;
  *
  * Three-valued, and the convenient classification is the dangerous one here:
  *  - a form the driver has no signature or fallback for is `undetermined`
- *    (UnrecognizedStatementForm), never quietly `ddl_other`;
+ *    (UnrecognizedStatementForm), never `ddl_other`;
  *  - a recognized shape whose target slot is not a resolvable identifier is
  *    `undetermined` (AmbiguousTarget), never an empty target set passed off as fine;
  *  - a driver with no signatures at all is `undetermined` (a missing artifact);

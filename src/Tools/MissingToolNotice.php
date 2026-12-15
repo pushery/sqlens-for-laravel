@@ -69,7 +69,7 @@ final readonly class MissingToolNotice
                 $tool->whatItEnables(),
             ),
             ToolResolution::ConfiguredPathNotExecutable => sprintf(
-                '%s is pinned to a path in sqlens.tools, and nothing runnable answers there, so the rules it powers did not run. It would have added: %s. SQLens does not quietly fall back to PATH — a pinned path says which binary you want. Correct the path, or remove it to search PATH.',
+                '%s is pinned to a path in sqlens.tools, and nothing runnable answers there, so the rules it powers did not run. It would have added: %s. SQLens does not fall back to PATH — a pinned path says which binary you want. Correct the path, or remove it to search PATH.',
                 $tool->name(),
                 $tool->whatItEnables(),
             ),

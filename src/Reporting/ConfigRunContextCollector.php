@@ -112,7 +112,7 @@ final readonly class ConfigRunContextCollector implements RunContextCollector
      * lenient: the CONFIG VALIDATOR is what refuses a typo, before any run starts, with the
      * misconfiguration exit code and a message naming the legal values. By the time a collector
      * reads the key the value has already been judged, so a second opinion here would only decide
-     * what happens in a state that cannot be reached — and a validator whose guarantee is quietly
+     * what happens in a state that cannot be reached — and a validator whose guarantee is
      * duplicated downstream is a validator somebody eventually stops running.
      */
     private function minSeverity(): ?Severity

@@ -168,7 +168,7 @@ final class TlsMinVersionRule extends AbstractSettingSecurityRule
         // Null is unreachable here: an unplaceable server value was settled in `precondition()`, and
         // the floor comes from the shipped matrix, whose entry a consistency test holds to a name in
         // TlsProtocolVersion::ORDER. Written as an explicit comparison anyway rather than a `?? false`
-        // so a future matrix edit fails loudly at the test rather than quietly here.
+        // so a future matrix edit fails loudly at the test rather than without a word here.
         if (TlsProtocolVersion::isBelow($serverValue, $floor) !== true) {
             return null;
         }

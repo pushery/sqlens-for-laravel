@@ -310,7 +310,7 @@ return [
     |
     | The format is strict: `18`, `18.2` or `18.2.1`, and nothing else. A pin is
     | read exactly or refused with a named reason — never approximated. `18.x`
-    | would otherwise be read as exactly 18.0, quietly narrower than the "any 18"
+    | would otherwise be read as exactly 18.0, narrower than the "any 18"
     | it means, and a rule written for 18.2 would then stop firing with no message
     | at all. A server banner is still parsed leniently, because the server writes
     | that one and we only get to cope with it; this you typed on purpose. The
@@ -372,7 +372,7 @@ return [
     |     'additional' => ['App\Support\Slack::post', 'App\Integrations\*'],
     |
     | An entry that does not parse is a configuration error naming the key, not
-    | an entry that quietly watches nothing — a project that added a surface and
+    | an entry that watches nothing — a project that added a surface and
     | saw no finding would read the silence as "we are clean".
     |
     */
@@ -556,7 +556,7 @@ return [
         // Which schemas an audit covers. Empty means the session's REAL resolved scope —
         // PostgreSQL's search_path as the server expands it, MySQL's current database —
         // never the assumption that everything lives in `public`. That assumption is what
-        // makes an audit quietly miss a project's own tables: a multi-tenant application,
+        // makes an audit miss a project's own tables: a multi-tenant application,
         // or one with a module per schema, keeps almost nothing there.
         //
         //     'schemas' => ['app', 'tenant_42'],
@@ -709,7 +709,7 @@ return [
         | findings, same exit code. The reader then draws a conclusion about
         | their system from a statement about one of their customers.
         |
-        | SQLens does not resolve that quietly. When it sees signs of a tenant
+        | SQLens does not pick a tenant for you. When it sees signs of a tenant
         | setup it asks you to say which tenant the report is about, and prints
         | that in the header.
         |
@@ -1030,7 +1030,7 @@ return [
          * ## Two runs are deliberately not filtered
          *
          * A run whose paths were named — `--path`, `sqlens.migration_paths`, or `--file` — sees
-         * everything under them. Naming a path is a person saying "these", and quietly dropping
+         * everything under them. Naming a path is a person saying "these", and dropping
          * part of what they named would make the argument advisory.
          *
          * And `sqlens:predeploy` always includes them, whatever this says. A package's migration
@@ -1194,7 +1194,7 @@ return [
         | the category it guessed in, which costs more than the findings are worth.
         |
         | Switched off, the rules are not registered at all. They cost no query, no scan and
-        | no time — the run does not carry them and quietly skip them, it does not have them.
+        | no time — the run does not carry them and skip them, it does not have them.
         | What it does carry is the fact that the category is inactive, in the reproducibility
         | header: a suite that checked less has to say so.
         */
@@ -1240,7 +1240,7 @@ return [
     |
     | It exists because the connection nearest to hand at deploy time is the one
     | that runs your migrations, and that role holds ALTER and DROP on your
-    | schema. Reading through it works perfectly and quietly costs the
+    | schema. Reading through it works perfectly and costs the
     | least-privilege promise this package makes about itself — everything stays
     | green, which is exactly why it needs saying out loud.
     |
@@ -1259,7 +1259,7 @@ return [
     /*
     | budget_ms bounds the whole `sqlens:predeploy` run, not one reading. When it
     | runs out, the checks that were not reached are reported `undetermined` with
-    | the budget named — never dropped, because a gate that quietly ran four of
+    | the budget named — never dropped, because a gate that ran four of
     | its nine checks and reported clean is trusted like a complete one and is
     | worth nothing.
     |
@@ -1496,7 +1496,7 @@ return [
          * decision, and a project that needs the first has to grant the second.
          *
          * Every name is validated against the reason vocabulary, so a typo is reported rather than
-         * quietly widening or narrowing the hatch. An unknown name, a value that is not a list, an
+         * widening or narrowing the hatch. An unknown name, a value that is not a list, an
          * answer carrying no reason at all: each closes the door rather than opening it.
          */
         'predeploy' => [
@@ -1677,7 +1677,7 @@ return [
              * that wants one of those says so about that one.
              *
              * A tool this build does not know is a configuration error naming the ones it does,
-             * never a silent no-op: a typo that quietly enables nothing looks exactly like a
+             * never a silent no-op: a typo that enables nothing looks exactly like a
              * setting that worked.
              */
             'tools' => [
@@ -1899,7 +1899,7 @@ return [
     | unknown tool name or option is a configuration error, never a no-op.
     |
     | path       An absolute path to the binary. null looks on $PATH. A pinned
-    |            path that does not run is REPORTED — never quietly replaced by
+    |            path that does not run is REPORTED — never replaced by
     |            whatever else is installed, because naming a path is a statement
     |            about which binary produced the verdict.
     | enabled    Whether this tool may contribute findings at all.
@@ -2020,7 +2020,7 @@ return [
          * adopted unseen.
          *
          * The names are yours. Everything inside a profile is validated, so a
-         * misspelled key is refused rather than quietly ignored — that is the
+         * misspelled key is refused rather than ignored — that is the
          * whole reason the guard suite is configuration and not code.
          *
          * A profile you ADD takes every key it leaves out from `production`

@@ -26,7 +26,7 @@ use Pushery\SQLens\Resources\ShippedJson;
  *
  * A de-duplicated finding that vanished without trace is indistinguishable from one nobody
  * produced. Reported as suppressed, it stays countable, and the report can say "we already answer
- * this" instead of quietly answering less than the tools installed could. That is the same
+ * this" instead of answering less than the tools installed could. That is the same
  * distinction every other layer here is built on.
  *
  * ## What it will not do
@@ -54,7 +54,7 @@ final readonly class RlsDedupeSuppressionSource
         // a security rule into a pass on every server.
         //
         // It refuses anyway, for a reason that does not depend on the direction: a shipped file that
-        // cannot be read is a broken installation, and a run that quietly reports duplicates leaves the
+        // cannot be read is a broken installation, and a run that reports duplicates without a word leaves the
         // operator with output they cannot explain. One rule for every shipped register also needs no
         // list of exceptions, and such a list is how loaders drift apart.
         $shipped = dirname(__DIR__, 3).'/resources/data/rule-dedupe-rls.json';

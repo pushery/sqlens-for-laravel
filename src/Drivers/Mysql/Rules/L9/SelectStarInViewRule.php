@@ -27,7 +27,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * grow, and nothing about the `ALTER TABLE` says so. The view has to be REPLACED.
  *
  * That delay is what makes it a rule rather than a preference. The migration that adds the column
- * is green, the deploy is green, and the report that quietly lacks the new column is noticed weeks
+ * is green, the deploy is green, and the report that lacks the new column is noticed weeks
  * later by somebody who does not know a view is involved.
  *
  * ## The two suites answer different questions here, and only one of them can

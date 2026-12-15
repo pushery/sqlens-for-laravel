@@ -44,7 +44,7 @@ use Pushery\SQLens\Severity\Severity;
  *
  * Each axis has an owner, and this resolver calls it rather than reproducing it: the level gate,
  * the category filter, the stability gate, the version gate, the rule-id validator. A second
- * implementation of any of them would agree for a long time and then disagree once, quietly, in
+ * implementation of any of them would agree for a long time and then disagree once, unnoticed, in
  * exactly the direction nobody checks. The order is the runner's order, for the same reason.
  *
  * ## No database, by construction
@@ -323,7 +323,7 @@ final readonly class ActiveRuleResolver
      * Any other value that cannot be read is a refusal, not a null — the same answer the unreadable
      * pin gets, for the same reason and with more at stake. Falling back to "no floor" is the LOOSE
      * direction: with the severity axis off, every security rule is advisory, so a typo would
-     * quietly turn a catalog that says "these block your deploy" into one that says "these are
+     * turn a catalog that says "these block your deploy" into one that says "these are
      * worth reading". The config validator refuses such a value before a run starts.
      */
     private function configuredMinSeverity(): ?string

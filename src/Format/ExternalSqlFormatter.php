@@ -79,7 +79,7 @@ abstract readonly class ExternalSqlFormatter implements SqlFormatter
         $unexpressible = $this->unexpressible($style);
 
         if ($unexpressible !== []) {
-            // REPORTED, never silently dropped. A backend that quietly ignored `leading_commas`
+            // REPORTED, never silently dropped. A backend that ignored `leading_commas`
             // would produce output the project did not ask for and no signal that it had happened —
             // and the next run would rewrite every file again, forever.
             return FormatResult::undetermined(

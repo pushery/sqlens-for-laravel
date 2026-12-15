@@ -9,7 +9,7 @@ namespace Pushery\SQLens\Deploy;
  *
  * Three questions, answered separately because they have three different answers and a caller needs
  * to tell them apart: what is owed and unrecorded, what is recorded and no longer owed, and what was
- * knowingly carried and has quietly stopped being detected.
+ * knowingly carried and has stopped being detected.
  *
  * ## Why this is not {@see DebtLedger::merge()}
  *

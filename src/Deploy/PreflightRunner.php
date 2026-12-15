@@ -28,7 +28,7 @@ use Pushery\SQLens\Contracts\PreflightCheck;
  * ## The budget stops the run, and stopping is an ANSWER
  *
  * When the deadline passes, the checks that have not run yet are reported `undetermined` with the
- * budget named — never silently omitted. A gate that quietly ran four of its nine checks and
+ * budget named — never silently omitted. A gate that ran four of its nine checks and
  * reported a clean result is the worst thing this package could ship: it would be trusted exactly
  * as much as a complete one and would be worth nothing.
  */

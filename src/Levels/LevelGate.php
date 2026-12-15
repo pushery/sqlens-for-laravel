@@ -21,7 +21,7 @@ use Pushery\SQLens\Rules\RuleRegistry;
  *
  * "No silent green" is structural here: a rule the level hides does not become a
  * pass. The hidden rules are their own list, counted and reported, so a reader sees
- * what a lower level chose not to check rather than a green that quietly skipped it.
+ * what a lower level chose not to check rather than a green that skipped it.
  */
 final readonly class LevelGate
 {

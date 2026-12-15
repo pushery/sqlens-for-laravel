@@ -130,10 +130,10 @@ final readonly class ConfigSchema
      * so this list is the only thing profiles add to the vocabulary — no second
      * spelling of a setting that already exists.
      *
-     * That is why `strict_undetermined` appears here under its EXISTING name. The
-     * plan called the axis `fail_on_undetermined`; adopting that spelling would
-     * have created two config keys for one behavior, which is the divergence
-     * every other guard in this package exists to prevent.
+     * That is why `strict_undetermined` appears here under its EXISTING name. A
+     * second spelling such as `fail_on_undetermined` would create two config keys
+     * for one behavior, which is the divergence every other guard in this package
+     * exists to prevent.
      *
      * @var list<string>
      */
@@ -243,7 +243,7 @@ final readonly class ConfigSchema
      *
      * It is also what makes a typo an error instead of a no-op. Without a closed set,
      * `sqlens.tools.squauk.path` would be a perfectly valid array that nothing ever reads, and
-     * the run would quietly use whatever is on `$PATH` while the configuration looked applied.
+     * the run would use whatever is on `$PATH` while the configuration looked applied.
      *
      * @var list<string>
      */
@@ -255,7 +255,7 @@ final readonly class ConfigSchema
      * A closed set, and for the same reason the external-tool names are one: without it,
      * `agent.mcp.tools.lint_pendign => true` would be a perfectly valid array that nothing reads,
      * and a project would believe it had enabled a tool that does not exist. A typo must be an
-     * error naming the real names, never a switch that quietly does nothing.
+     * error naming the real names, never a switch that does nothing.
      *
      * It is also the one place a new tool becomes configurable. A tool class that is not named
      * here cannot be turned on by any configuration, which is what keeps the surface from growing
@@ -585,7 +585,7 @@ final readonly class ConfigSchema
             'format.style.line_width' => 'a positive integer column past which a single-line statement is broken up',
             'guard' => 'an array with the keys: profile, migration_commands, profiles',
             'guard.profile' => 'the name of the active guard profile, or null. NULL IS OFF — nothing is bound, no listener is registered, and the run reports it as deliberately off rather than as clean. A name this config does not define is an ERROR rather than off: a typo that silently disabled every guardrail is precisely what this key exists to prevent',
-            'guard.profiles' => 'a map of profile NAME to profile definition. The names are yours; everything inside one is validated, because a typo in a profile is a guardrail that quietly does nothing',
+            'guard.profiles' => 'a map of profile NAME to profile definition. The names are yours; everything inside one is validated, because a typo in a profile is a guardrail that does nothing and says nothing',
             'guard.profiles.*' => 'an array with the keys: strict, slow_query, runtime, logging, connections',
             'guard.profiles.*.strict' => 'an array with the keys: lazy_loading, discarding_attributes, missing_attributes, destructive_commands, throw',
             'guard.profiles.*.strict.lazy_loading' => 'true or false — whether Eloquent refuses a lazy load',
@@ -963,7 +963,7 @@ final readonly class ConfigSchema
                     : [ConfigViolation::wrongType($path, $expected, $value)]),
             // A whole number of seconds. The FLOOR is applied where the value is read rather than
             // rejected here: a project that wrote 60 meant "sweep sooner", and refusing its config
-            // outright would be a worse answer than quietly giving it the safe minimum — which the
+            // outright would be a worse answer than giving it the safe minimum — which the
             // config comment beside the key states plainly.
             'capture.shadow.orphan_after_seconds' => is_int($value) && $value > 0
                 ? []
@@ -1083,7 +1083,7 @@ final readonly class ConfigSchema
                 ? []
                 : [ConfigViolation::outOfRange($path, $expected, $value)],
             // Read off the enum rather than repeated here, for the reason the comment below
-            // this block already gives about a second copy going stale quietly.
+            // this block already gives about a second copy going stale unnoticed.
             'security.server.lifetime' => $this->enumLeaf($path, $expected, ServerLifetime::class, $value),
             // Null or a sentence. Whether it is REQUIRED depends on the mode beside it, and that is
             // a question about the section rather than about this key — the validator asks it where
@@ -1092,7 +1092,7 @@ final readonly class ConfigSchema
                 ? []
                 : [ConfigViolation::wrongType($path, $expected, $value)],
             // Read off the enum rather than repeated as a literal list. A second copy would go stale
-            // the day a mode is added, and it would go stale quietly — the config would refuse a
+            // the day a mode is added, and it would go stale unnoticed — the config would refuse a
             // value the code accepts, which reads to a user as their own typo.
             'security.analyse.mode' => is_string($value) && AnalyseMode::tryFrom($value) instanceof AnalyseMode
                 ? []

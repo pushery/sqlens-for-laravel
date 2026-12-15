@@ -23,7 +23,7 @@ use Pushery\SQLens\Subjects\SubjectContext;
  * to prevent, stated as "two code paths for fast and correct are forbidden".
  *
  * So the sequence lives here once. What the two commands still own is everything AROUND it: their
- * own options, their own exit codes, their own report shapes, and — crucially — their own decision
+ * own options, their own exit codes, their own report shapes, and their own decision
  * about whether to run it at all.
  *
  * ## What it does not do

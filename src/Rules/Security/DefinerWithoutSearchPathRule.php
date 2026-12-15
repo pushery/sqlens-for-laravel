@@ -56,6 +56,8 @@ use Pushery\SQLens\Subjects\MigrationStatementView;
  */
 final class DefinerWithoutSearchPathRule extends AbstractMigrationSecurityRule
 {
+    use ReadsRoutineClauses;
+
     /**
      * The clause this rule is about. `EXTERNAL SECURITY DEFINER` — valid PostgreSQL for a
      * C-language function — matches too, correctly.
@@ -81,15 +83,6 @@ final class DefinerWithoutSearchPathRule extends AbstractMigrationSecurityRule
      * so with the language clause gone its `SQL SECURITY` is still there and PostgreSQL's is not.
      */
     private const string LANGUAGE_CLAUSE = '/\bLANGUAGE\s+\w+/i';
-
-    /**
-     * A pinned path, in either spelling PostgreSQL accepts.
-     *
-     * `SET search_path = …` and `SET search_path TO …` are the same clause. Whether the value is a
-     * safe path is a different question, and it belongs to the catalog siblings — a rule that
-     * answered both would have no separate id to silence.
-     */
-    private const string PINS_SEARCH_PATH = '/\bSET\s+search_path\s*(?:=|\bTO\b)/i';
 
     public function id(): string
     {
@@ -124,8 +117,9 @@ final class DefinerWithoutSearchPathRule extends AbstractMigrationSecurityRule
             'reads the statement, not the body: a routine whose every reference is already '
             .'schema-qualified is safe in practice and is still reported, because whether the next '
             .'edit stays qualified is not something the statement can promise',
-            'does not judge the path that IS pinned — a routine that names a writable schema '
-            .'satisfies this rule and is the subject of SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH',
+            'does not judge the path that IS pinned — a path that does not end with pg_temp is the '
+            .'subject of SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION, and one that names a writable '
+            .'schema the subject of SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH',
             'says nothing about routines that already exist in the database; a live catalog is the '
             .'audit suite\'s subject',
         ];
@@ -134,24 +128,45 @@ final class DefinerWithoutSearchPathRule extends AbstractMigrationSecurityRule
     protected function judge(MigrationStatementView $statement): ?string
     {
         $canonical = $statement->canonical;
+        $clauses = $this->clausesOf($canonical);
 
         // MySQL first: its routines are always `SQL SECURITY {DEFINER|INVOKER}`, and it has no
         // search_path for this rule to ask about. Standing down here is what keeps the silence a
         // property of the statement rather than of a driver check the ruleset deliberately avoids.
-        if (preg_match(self::MYSQL_SQL_SECURITY, preg_replace(self::LANGUAGE_CLAUSE, '', $canonical) ?? $canonical) === 1) {
+        if (preg_match(self::MYSQL_SQL_SECURITY, preg_replace(self::LANGUAGE_CLAUSE, '', $clauses) ?? $clauses) === 1) {
             return null;
         }
 
-        if (preg_match(self::SECURITY_DEFINER, $canonical) !== 1) {
+        if (preg_match(self::SECURITY_DEFINER, $clauses) !== 1) {
             return null;
         }
 
-        if (preg_match(self::PINS_SEARCH_PATH, $canonical) === 1) {
+        // A written path pins one, in either spelling: `SET search_path = …` and `SET search_path TO …`
+        // are the same clause. Whether its value is safe is a question with ids of its own, so each
+        // can be silenced apart: where the path puts pg_temp is DefinerUnsafePathInMigrationRule, and
+        // whether a schema in it is writable by somebody else is the catalog's
+        // RoutineDefinerUnsafePathRule.
+        $kind = $this->pathClauseOf($canonical)['kind'];
+
+        if ($kind === 'value') {
             return null;
+        }
+
+        if ($kind === 'current') {
+            return sprintf(
+                'this migration creates a SECURITY DEFINER routine whose search_path is taken FROM CURRENT. '
+                .'The path it pins is the migration session\'s own, which the statement does not show, and '
+                .'a migration session\'s path rarely ends with pg_temp: the CALLER\'s temporary schema is then '
+                .'searched for tables, views and types before it, while the routine runs with its OWNER\'s '
+                .'privileges. Write the path the routine needs, ending with pg_temp, or declare the routine '
+                .'SECURITY INVOKER if it does not need the owner\'s rights. The rule\'s page carries the exact '
+                .'clause. Statement: %s',
+                StatementExcerpt::of($canonical),
+            );
         }
 
         return sprintf(
-            'this migration creates a SECURITY DEFINER routine without pinning its search_path. The '
+            'this migration creates a SECURITY DEFINER routine without pinning its search_path.%s The '
             .'routine runs with its OWNER\'s privileges — here, the role that runs migrations — '
             .'while an unqualified name inside it resolves against the CALLER\'s search_path. A '
             .'caller who can create an object in a schema earlier on their path therefore chooses '
@@ -159,6 +174,8 @@ final class DefinerWithoutSearchPathRule extends AbstractMigrationSecurityRule
             .'SET search_path clause naming only schemas the owner controls and ending with pg_temp '
             .'(and schema-qualify what the body touches), or declare the routine SECURITY INVOKER if it '
             .'does not need the owner\'s rights. The rule\'s page carries the exact clause. Statement: %s',
+            $kind === 'default' ? ' SET search_path TO DEFAULT removes the setting from the routine instead of '
+                .'pinning a path.' : '',
             StatementExcerpt::of($canonical),
         );
     }

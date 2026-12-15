@@ -11,7 +11,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * One object the catalog read did not deliver, with the reason it did not.
  *
  * The type is the guardrail, not a convention: the constructor is private, and every way in
- * requires a reason. A skip without one cannot be built — so "the read quietly dropped something"
+ * requires a reason. A skip without one cannot be built — so "the read dropped something without saying so"
  * is not a state this model can represent, which is a stronger promise than any review can make.
  *
  * The same discipline runs one level deeper for {@see SkipReason::UnexpectedError}: it also

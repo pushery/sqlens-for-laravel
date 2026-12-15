@@ -125,11 +125,16 @@ final readonly class DatabaseErrorTranslator
                     $type,
                     $reference,
                     SkipReason::BudgetExceeded,
+                    // The limits that fire inside a reading are the session's statement and lock
+                    // timeouts, the two isOwnTimeout() recognizes. The read budget bounds the whole
+                    // reading and is reported where the reading as a whole ran too long.
                     sprintf(
-                        'reading %s reached the time budget this run set for itself (%d ms) — the '
-                        .'server was not at fault, and the objects already read are still reported',
+                        'reading %s reached a time limit this run set for itself (statement_timeout %d ms, '
+                        .'lock_timeout %d ms) — the server was not at fault, and the objects already read '
+                        .'are still reported',
                         $reference,
-                        $session->readBudgetMs(),
+                        $session->budget()->statementTimeoutMs,
+                        $session->budget()->lockTimeoutMs,
                     ),
                 )
                 : self::skipFor($type, $reference, $error);

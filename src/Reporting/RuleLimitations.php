@@ -18,15 +18,19 @@ use Pushery\SQLens\Generation\UnresolvableRuleCatalog;
  * Their point is the reading of a result. A rule that found nothing found nothing within these limits, and a
  * report that leaves them out turns "found nothing here" into "found nothing".
  *
- * The lookup is by exact id. An id the catalog holds no row for answers null, and so does a member of a family
- * row, which is why no family row may declare limitations without this lookup learning about families first. A
- * catalog that cannot be read is refused with {@see UnresolvableRuleCatalog}, which the catalog reader throws: read
- * as empty, it would say that no rule has a limit, which is the wrong answer this exists to prevent.
+ * The lookup is by exact id, and a member of a family row, which reports under an id of its own such as
+ * `DEPLOY.CONTEXT.SETTING.LOCK_TIMEOUT_UNBOUNDED`, reads the limitations of its family: the catalog holds one row
+ * for all members, and the limits stated there are theirs. An id the catalog holds no row for, outside every family,
+ * answers null. A catalog that cannot be read is refused with {@see UnresolvableRuleCatalog}, which the catalog reader
+ * throws: read as empty, it would say that no rule has a limit, which is the wrong answer this exists to prevent.
  */
 final readonly class RuleLimitations
 {
-    /** @param  array<string, non-empty-list<string>>  $byRule */
-    private function __construct(private array $byRule) {}
+    /**
+     * @param  array<string, non-empty-list<string>>  $byRule
+     * @param  array<string, true>  $families  the ids of the rows that cover a family
+     */
+    private function __construct(private array $byRule, private array $families) {}
 
     /**
      * The limitations the catalog that ships with this package declares.
@@ -36,8 +40,13 @@ final readonly class RuleLimitations
     public static function shipped(): self
     {
         $byRule = [];
+        $families = [];
 
         foreach (ShippedRuleMetadata::shipped() as $id => $row) {
+            if (($row['covers'] ?? null) === 'family') {
+                $families[$id] = true;
+            }
+
             $limitations = [];
 
             foreach (is_array($row['limitations'] ?? null) ? $row['limitations'] : [] as $limitation) {
@@ -51,7 +60,7 @@ final readonly class RuleLimitations
             }
         }
 
-        return new self($byRule);
+        return new self($byRule, $families);
     }
 
     /**
@@ -61,7 +70,20 @@ final readonly class RuleLimitations
      */
     public function of(string $ruleId): ?array
     {
-        return $this->byRule[$ruleId] ?? null;
+        if (isset($this->byRule[$ruleId])) {
+            return $this->byRule[$ruleId];
+        }
+
+        // A member's id is its family's with one segment or more after it.
+        for ($family = $ruleId; ($dot = strrpos($family, '.')) !== false;) {
+            $family = substr($family, 0, $dot);
+
+            if (isset($this->families[$family])) {
+                return $this->byRule[$family] ?? null;
+            }
+        }
+
+        return null;
     }
 
     /**

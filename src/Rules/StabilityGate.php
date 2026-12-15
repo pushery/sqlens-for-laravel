@@ -149,7 +149,7 @@ final readonly class StabilityGate
     /**
      * The rules this run held back, so a report can say so instead of leaving a silence.
      *
-     * The counterpart matters as much as the filter. A run that quietly dropped four rules and one
+     * The counterpart matters as much as the filter. A run that dropped four rules and one
      * that had four fewer rules to begin with produce identical output, and only one of them is a
      * configuration the operator might want to change.
      *

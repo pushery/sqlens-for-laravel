@@ -2,8 +2,8 @@
     "schema_version": 1,
     "documentation_base": "https://docs.pushery.com/sqlens-for-laravel/rules/",
     "counts": {
-        "total": 266,
-        "published": 266,
+        "total": 267,
+        "published": 267,
         "pending": 0
     },
     "entries": [
@@ -584,7 +584,7 @@
             "covers": "exact",
             "attribution": "observed",
             "title": "CAP.L0.PINNED_HOST_UNVERIFIED — the pin could not be checked against the server",
-            "summary": "The pin may be right. Nobody can say so, and a report that quietly assumed it would be asserting something it never confirmed.",
+            "summary": "The pin may be right. Nobody can say so, and a report that assumed it would be asserting something it never confirmed.",
             "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-l0-pinned-host-unverified/",
             "documentation_state": "published",
             "category": "safety",
@@ -1004,7 +1004,7 @@
             "covers": "exact",
             "attribution": "authored",
             "title": "CAP.PRESCAN.INTROSPECTION_GUARD — Schema introspection guard",
-            "summary": "This migration's DDL sits behind a schema-introspection guard — if (!",
+            "summary": "This migration's DDL sits behind a schema-introspection guard, so what it runs depends on the database it meets.",
             "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-prescan-introspection-guard/",
             "documentation_state": "published",
             "category": "safety",
@@ -1332,7 +1332,11 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "asks `pg_has_role(role, relowner, 'USAGE')`, so ownership held through a role membership counts — but ownership acquired between this check and the migration does not, because the answer describes the moment it looked",
+                "Critical for the same reason as its privilege sibling: the migration stops halfway, leaving the schema partly applied while the application is already deployed against the other half",
+                "says nothing about an object the migration CREATES — that needs `CREATE` on the schema, and an object that does not exist yet has no owner to compare against"
+            ]
         },
         {
             "id": "DEPLOY.CONTEXT.READ_ONLY_TARGET",
@@ -1362,7 +1366,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reads the target's own view of itself: a connection routed to a replica by a pooler or a proxy reports what that replica knows, and the routing layer is invisible here",
+                "says the target cannot accept writes, not that the deploy is wrong — pointing a migration at a replica is usually a configuration mistake, and this check names it rather than deciding it"
+            ]
         },
         {
             "id": "DEPLOY.CONTEXT.SESSION_DEFENSE_NOT_APPLIED",
@@ -1392,7 +1399,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reports that SQLens' own session bounds are not in effect for this run; it says nothing about the timeouts the migration itself sets",
+                "a session setting can be overridden after this check ran, so the finding describes the state at the moment it looked"
+            ]
         },
         {
             "id": "DEPLOY.CONTEXT.SETTING",
@@ -1422,7 +1432,11 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reads the RUNNING value, not the configuration file: a setting changed on disk and not yet reloaded is invisible, and one changed for this session only would be read as the server's",
+                "the severity is decided per setting rather than per check — a catalog naming one value for all of them would contradict the findings themselves",
+                "covers the settings this package knows to matter for a deploy; a setting nobody mapped is not reported, and its absence is not a statement that it is safe"
+            ]
         },
         {
             "id": "DEPLOY.CONTEXT.VERSION_SKEW",
@@ -1452,7 +1466,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "compares the pinned `assume_server_version` against what the target reports; it cannot tell a deliberate pin from a stale one",
+                "Info rather than a warning on purpose: a skew is a fact a reader needs when judging every other finding in the run, not a reason to stop"
+            ]
         },
         {
             "id": "DEPLOY.DRIFT.DIVERGENT",
@@ -1482,7 +1499,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "compares the CANONICAL form of each side, so a difference that canonicalization erases is invisible here by design — and a difference it fails to erase is a finding the tool caused itself",
+                "names the attributes that differ, not the reason they differ"
+            ]
         },
         {
             "id": "DEPLOY.DRIFT.MISSING_IN_DATABASE",
@@ -1512,7 +1532,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "cannot tell a migration that FAILED from one that was never run — both leave the same absence, and the migration table is the place that answers it",
+                "says nothing about WHEN the object went missing; the comparison is of two states, not of a history"
+            ]
         },
         {
             "id": "DEPLOY.DRIFT.UNCOMPARED",
@@ -1542,7 +1565,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "names the object TYPE and the side that could not be read, never how many objects went uncompared — that number is precisely what the failed reading would have said",
+                "a run carrying this finding has not established that the schema matches, however empty the other three classes came back"
+            ]
         },
         {
             "id": "DEPLOY.DRIFT.UNEXPECTED_IN_DATABASE",
@@ -1572,7 +1598,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reports that no migration describes the object; it cannot say who created it, or when",
+                "reads only the object types both catalog readings covered — a type one side could not read is a named blind spot rather than an absence"
+            ]
         },
         {
             "id": "DEPLOY.LEGACY.CONSTRAINT_NOT_ENFORCED",
@@ -1602,7 +1631,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reads a FACT the catalog states outright — `ENFORCED = NO` — so unlike the two name-based checks beside it this one FAILS rather than reporting undetermined; there is no second reading needed and no in-flight state that looks the same",
+                "says nothing about why the constraint is unenforced or how long it has been. The likely answer is that the data did not satisfy it, which makes turning it back on a data decision rather than a schema one — and makes the age a question for the debt reconciliation rather than for this reading"
+            ]
         },
         {
             "id": "DEPLOY.LEGACY.CONSTRAINT_NOT_VALIDATED",
@@ -1632,7 +1664,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reports debt from an EARLIER deploy, not a property of the migration at hand",
+                "a constraint added without validation is enforced for new rows and unproven for old ones — the check reports that state and does not guess whether the validation is planned"
+            ]
         },
         {
             "id": "DEPLOY.LEGACY.INVALID_INDEX",
@@ -1662,7 +1697,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reports debt from an EARLIER deploy: an index left invalid by a build that did not finish, which the planner ignores while it still costs write amplification",
+                "cannot tell an index that is mid-build from one whose build failed — both are `indisvalid = false` while they exist"
+            ]
         },
         {
             "id": "DEPLOY.LEGACY.INVALID_INDEX_NAME_COLLISION",
@@ -1692,7 +1730,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "matches on the index NAME the pending migration uses; a build that reaches the same object under a different name collides at run time and is not anticipated here",
+                "cannot tell an index that is mid-build from one whose build failed — both read `indisvalid = false` while they exist, and only the second is wreckage"
+            ]
         },
         {
             "id": "DEPLOY.LEGACY.ORPHAN_TRANSITION_OBJECT",
@@ -1722,7 +1763,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reads NAMES, which is a heuristic and never evidence: `orders_old` is what an abandoned rename leaves behind and what a team calls the archive it queries every quarter, and the catalog holds nothing that separates them — so every match is reported as undetermined and never as a failure",
+                "cannot tell a leftover from an object somebody meant to keep; what would settle it is the object appearing in no migration state at all, which is a separate reading"
+            ]
         },
         {
             "id": "DEPLOY.LEGACY.OSC_ARTIFACT",
@@ -1752,7 +1796,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reads names an online-schema-change tool GENERATES — gh-ost, pt-osc and InnoDB each to its own documented scheme — which is a narrower claim than a suffix hunt but still a name rather than a state",
+                "cannot tell a run that DIED from one still in flight: gh-ost works in `_t_gho` for hours, and reporting that as wreckage would call the healthy case the broken one"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.AUTOVACUUM_DISABLED",
@@ -1782,7 +1829,11 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "cannot tell a table vacuumed by hand on a schedule from a setting nobody revisited — the cron is not in the catalog, so a deliberate arrangement is exempted with an ignore entry and its reason rather than guessed at here",
+                "reads only autovacuum_enabled. Per-table thresholds tuned so high that autovacuum never fires are the same state in quieter form and are not reported under this id",
+                "says the estimates for this table are the least trustworthy in the report; it does not say by how much, because nothing in the catalog measures the dead rows it would take to answer that"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.CONCURRENT_INDEX_BLOCKER",
@@ -1812,7 +1863,11 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "a snapshot: a session running now may finish before the build starts waiting, and one that is idle now may open a transaction a second later",
+                "Medium rather than High because nothing breaks — the build waits, holding a SHARE UPDATE EXCLUSIVE lock, for as long as the oldest transaction lives",
+                "counts sessions past the activity reader's threshold on ANY table, so it cannot say which of them the build will actually end up waiting for"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.DISK_HEADROOM",
@@ -1842,7 +1897,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "an ESTIMATE from current object sizes, never a measurement: what a rewrite actually writes depends on fill factor, TOAST, index rebuilds and the WAL it generates",
+                "reads what the instance reports about its own storage; on a managed platform that figure can be a quota rather than a disk, and an autoscaling volume makes it a moving target"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.FREEZE_HORIZON",
@@ -1872,7 +1930,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "the severity rises with how close the nearer of the two clocks is, and with whether a worker is already running, so the catalog names none",
+                "an anti-wraparound autovacuum that has not started yet MAY not start during this window; the finding says a worker can arrive, never that one will"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.INACTIVE_REPLICATION_SLOT",
@@ -1902,7 +1963,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "the severity rises with how far the slot has fallen behind, so the catalog names none — the finding carries the one that fits what was read",
+                "an inactive slot is not always abandoned: a replica that is down for maintenance looks identical to one that will never return, and only a human knows which"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.LOCK_BLOCKER",
@@ -1932,7 +1996,11 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "a snapshot: a session holding a lock now may release it before the migration asks for one, and one that is idle now may take a lock a second later",
+                "the severity depends on what the blocking session is doing, so the catalog names none",
+                "sees the relations the migration NAMES; a lock taken on a relation reached indirectly — through a foreign key, a trigger, a view — is not anticipated here"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.METADATA_LOCK_BLOCKER",
@@ -1962,7 +2030,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "a snapshot, like its PostgreSQL counterpart: the blocking session may be gone by the time the migration runs",
+                "MySQL grants metadata locks in ORDER, so a single long transaction blocks both the migration and every reader queued behind it — the finding is about the queue, not only about the one session it names"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.MISSING_PRIVILEGE",
@@ -1992,7 +2063,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reports a privilege the migration will need and the role does not hold; it cannot see a privilege granted through a role membership the catalog does not expose",
+                "Critical because the migration will not run at all — this is the one finding in the family that is about a deploy that cannot start rather than one that should not"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.REPLICATION_LAG",
@@ -2022,7 +2096,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "lag is read from the primary's view of its replicas; a replica the primary does not know about is invisible",
+                "Info rather than a warning: what lag is acceptable depends on what the application does with its replicas, which this package cannot know"
+            ]
         },
         {
             "id": "DEPLOY.PREFLIGHT.STATISTICS_UNREAD",
@@ -2052,7 +2129,10 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "reports that an object's statistics could not be read, never that the object is small or large — the un-escalated verdict lint already produced stands",
+                "the failure direction is \"no escalation\", never a wrong severity: the escalator only ever raises, so a reading it could not make leaves the honest answer in place"
+            ]
         },
         {
             "id": "DEPLOY.RUN.TIME_BUDGET_EXCEEDED",
@@ -2082,7 +2162,11 @@
             "suites": [
                 "deploy"
             ],
-            "limitations": null
+            "limitations": [
+                "measures WALL CLOCK, so a loaded machine, a slow network hop or a busy server move the number as surely as a slow check does — the per-check split beside it is what separates the two, and it is in the message for that reason",
+                "says the run was slow, never that a particular check is at fault: the split names the most expensive one, which is where to look rather than what to blame",
+                "has nothing to say about `sqlens:drift`, which carries no budget at all — a shadow replay is dominated by the size of the migration history and belongs outside the deploy window"
+            ]
         },
         {
             "id": "GEN.L1.DML_WITHOUT_WHERE",
@@ -3512,7 +3596,7 @@
             "covers": "exact",
             "attribution": "authored",
             "title": "MY.L5.SQL_MODE_DIVISION_BY_ZERO_SILENT — a division by zero that answers NULL instead of raising",
-            "summary": "A MySQL server whose sql_mode omits ERROR_FOR_DIVISION_BY_ZERO, so a division by zero that answers NULL instead of raising.",
+            "summary": "A MySQL server whose sql_mode omits ERROR_FOR_DIVISION_BY_ZERO, so a division by zero answers NULL instead of raising.",
             "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l5-sql-mode-division-by-zero-silent/",
             "documentation_state": "published",
             "category": "safety",
@@ -3542,7 +3626,7 @@
             "covers": "exact",
             "attribution": "authored",
             "title": "MY.L5.SQL_MODE_NOT_STRICT — a truncated value the server called a success",
-            "summary": "A MySQL server whose sql_mode omits STRICT_TRANS_TABLES, so a truncated value the server called a success.",
+            "summary": "A MySQL server whose sql_mode omits STRICT_TRANS_TABLES, so the server calls a truncated value a success.",
             "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l5-sql-mode-not-strict/",
             "documentation_state": "published",
             "category": "safety",
@@ -3571,7 +3655,7 @@
             "source": "rule",
             "covers": "exact",
             "attribution": "authored",
-            "title": "MY.L6.CHARACTER_SET_SERVER_NOT_UTF8MB4 — a default charset that quietly cannot hold your data",
+            "title": "MY.L6.CHARACTER_SET_SERVER_NOT_UTF8MB4 — a default charset that cannot hold your data",
             "summary": "Objects created without an explicit CHARACTER SET take the server's, and on latin1 or utf8mb3 they silently alter values MySQL cannot represent.",
             "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l6-character-set-server-not-utf8mb4/",
             "documentation_state": "published",
@@ -3811,8 +3895,8 @@
             "source": "rule",
             "covers": "exact",
             "attribution": "authored",
-            "title": "MY.L6.SQL_MODE_ENGINE_SUBSTITUTION — a table that quietly got a different storage engine",
-            "summary": "A MySQL server whose sql_mode omits NO_ENGINE_SUBSTITUTION, so a table that quietly got a different storage engine.",
+            "title": "MY.L6.SQL_MODE_ENGINE_SUBSTITUTION — a table that got a different storage engine with only a warning",
+            "summary": "A MySQL server whose sql_mode omits NO_ENGINE_SUBSTITUTION, so a table can get a different storage engine with only a warning.",
             "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l6-sql-mode-engine-substitution/",
             "documentation_state": "published",
             "category": "safety",
@@ -3842,7 +3926,7 @@
             "covers": "exact",
             "attribution": "authored",
             "title": "MY.L6.SQL_MODE_LOOSE_GROUP_BY — a GROUP BY that returns a value from a row nobody chose",
-            "summary": "A MySQL server whose sql_mode omits ONLY_FULL_GROUP_BY, so a GROUP BY that returns a value from a row nobody chose.",
+            "summary": "A MySQL server whose sql_mode omits ONLY_FULL_GROUP_BY, so a GROUP BY can return a value from a row nobody chose.",
             "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l6-sql-mode-loose-group-by/",
             "documentation_state": "published",
             "category": "idiom",
@@ -6860,7 +6944,7 @@
             "category": "security",
             "level": 0,
             "severity": "high",
-            "severity_derived": false,
+            "severity_derived": true,
             "stability": "stable",
             "confidence": "deterministic",
             "deprecated_since": null,
@@ -7233,7 +7317,7 @@
             "category": "privacy",
             "level": 0,
             "severity": "low",
-            "severity_derived": false,
+            "severity_derived": true,
             "stability": "preview",
             "confidence": "deterministic",
             "deprecated_since": null,
@@ -7923,7 +8007,7 @@
             ],
             "limitations": [
                 "reads the statement, not the body: a routine whose every reference is already schema-qualified is safe in practice and is still reported, because whether the next edit stays qualified is not something the statement can promise",
-                "does not judge the path that IS pinned — a routine that names a writable schema satisfies this rule and is the subject of SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH",
+                "does not judge the path that IS pinned — a path that does not end with pg_temp is the subject of SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION, and one that names a writable schema the subject of SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH",
                 "says nothing about routines that already exist in the database; a live catalog is the audit suite's subject"
             ]
         },
@@ -7958,6 +8042,42 @@
             "limitations": [
                 "reads the routine's SIGNATURE and its declared path, never its body. A routine whose every reference is already schema-qualified is safe in practice and is still reported, because whether the next edit stays qualified is not something the catalog can promise",
                 "judges who can WRITE to the schemas the path names, from the catalog's grants. A schema writable through a role membership rather than a direct grant is not seen here"
+            ]
+        },
+        {
+            "id": "SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION",
+            "slug": "sec-priv-routine-definer-unsafe-path-in-migration",
+            "source": "rule",
+            "covers": "exact",
+            "attribution": "authored",
+            "title": "SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION — A definer routine whose path does not end with pg_temp",
+            "summary": "The path is pinned, but pg_temp is not its last entry. A temporary table the caller creates then stands in for a name the routine uses, with the privileges of its owner.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-priv-routine-definer-unsafe-path-in-migration/",
+            "documentation_state": "published",
+            "category": "security",
+            "level": 0,
+            "severity": "medium",
+            "severity_derived": false,
+            "stability": "stable",
+            "confidence": "deterministic",
+            "deprecated_since": null,
+            "replaced_by": null,
+            "min_version": null,
+            "max_version": null,
+            "downtime_class": null,
+            "downtime_class_derived": false,
+            "message_prefix": "sqlens.lint",
+            "reported_identifier": null,
+            "debt_kind": null,
+            "suites": [
+                "lint",
+                "security"
+            ],
+            "limitations": [
+                "judges where the pinned path puts pg_temp, not who may write to the schemas it names: that needs the grants of a server, and SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH reports it on a routine that exists",
+                "reads only a statement that says SECURITY DEFINER: an ALTER FUNCTION that changes the path of a routine an earlier migration made a definer is not judged",
+                "a path set FROM CURRENT is the migration session's and is not in the statement, and TO DEFAULT removes the setting instead of pinning a path; neither is judged here, and a value written as a dollar-quoted or escape string leaves the rule silent",
+                "says nothing about routines that already exist in the database; a live catalog is the audit suite's subject"
             ]
         },
         {

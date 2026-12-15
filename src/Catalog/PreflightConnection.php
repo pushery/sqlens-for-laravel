@@ -15,12 +15,12 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  *
  * A preflight runs beside a deploy, so the connection nearest to hand is the one that runs the
  * migrations — and that role holds `ALTER` and `DROP` on the application's schema. Reading through
- * it works perfectly. It also quietly breaks the least-privilege promise this package makes about
+ * it works perfectly. It also breaks the least-privilege promise this package makes about
  * itself, and it breaks it in the only way that is hard to notice: **everything stays green.**
  *
  * That matters more here than it would in most tools. A package that audits security and reads with
  * more privilege than it needs has spent the credibility it is selling. So the fallback chain stops
- * rather than reaching for the powerful connection: a configured preflight connection, then the
+ * rather than reaching for a connection with more privilege: a configured preflight connection, then the
  * audit connection, then a named skip that says what to configure.
  *
  * ## The case that is allowed but must not be silent

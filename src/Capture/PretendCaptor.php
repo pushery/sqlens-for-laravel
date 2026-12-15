@@ -46,7 +46,7 @@ use Throwable;
  *   statements: when the two disagree, the migration is undetermined and says so.
  *
  * The captor resolves nothing about which migrations are pending — it is handed
- * an already-ordered list and works exactly that list, so a run can never quietly
+ * an already-ordered list and works exactly that list, so a run can never
  * cover fewer migrations than the caller believes. A migration the pre-scan has
  * already flagged never reaches here; that gate is wired separately (a detector
  * that also suppressed execution would merge "found" and "prevented").

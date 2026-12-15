@@ -202,7 +202,7 @@ public function boot(DriverRegistry $registry): void
 silently overwritten driver is the kind of bug nobody notices — and it refuses the
 reserved keys `mariadb`, `sqlite` and `sqlsrv`. Those are deliberate non-goals that
 route to a named unsupported result, and letting a custom driver claim them would
-quietly undo that decision: MySQL rules would run against a MariaDB, producing
+undo that decision unnoticed: MySQL rules would run against a MariaDB, producing
 advice that is confident, specific and wrong.
 
 ## Developer Certificate of Origin
@@ -264,7 +264,7 @@ SQLens is MIT licensed, and every dependency it pulls in has to be compatible wi
 that. Every package in the resolved tree is held against a machine-readable license
 policy — an SPDX allowlist, with an explicit denylist for copyleft and
 source-available licenses, and the rule that an unknown or undeclared license fails
-the build rather than passing quietly. The allowlist is the binding source of truth,
+the build rather than passing. The allowlist is the binding source of truth,
 enforced identically by the local gate, the CI job, and the test suite, so a pull
 request that adds a dependency outside it fails before a human has to catch it.
 
@@ -305,7 +305,7 @@ Bundled data that states vendor behavior is held further, because it is the plac
 where copying is most tempting and hardest to spot afterwards. Every entry of the
 online-DDL matrix has to cite the **versioned** manual page it was read from — a
 host alone is not enough, since the same manual is served under several hosts and
-in several releases, and the cheapest way for a fact to be quietly false is to be
+in several releases, and the cheapest way for a fact to be wrong while it looks right is to be
 true of another version. The cited anchor has to be one the page really has, the
 retrieval date has to be a real day no earlier than the release it documents, and
 every `notes` and `conditions[].text` has to be long enough to be an explanation
@@ -463,7 +463,7 @@ Four parts of that are easy to underestimate:
 - **`schema_version` is mandatory, and an unknown one is an error.** Fixtures outlive the
   code that reads them. A file written for a later format must stop the run rather than
   be read under the older one, where a field the reader does not know vanishes and
-  the fixture quietly pins less than its author wrote.
+  the fixture pins less than its author wrote, with nothing to show it.
 - **`confidence` is mandatory on every finding.** A heuristic rule cannot get a fixture
   accepted without declaring its verdict a heuristic — the honesty rule is enforced by the
   schema, not by searching a message for a caveat.

@@ -35,7 +35,7 @@ final readonly class PglsRule
          * Where the rule is documented — the link the TOOL carries in its own catalog, not one
          * this package composed. It points outside this project, which is why a finding built
          * from it has to be marked as external: a reader who follows it lands in somebody else's
-         * documentation, and a help link that quietly does that is a small betrayal.
+         * documentation, and a help link that does that without saying so is a small betrayal.
          */
         public string $helpUri,
     ) {}

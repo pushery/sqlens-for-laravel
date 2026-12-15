@@ -31,7 +31,7 @@ trait SharesRunOptions
     /**
      * The cumulative strictness level, or false when the flag was given and is not one.
      *
-     * Out of range is a named misconfiguration rather than a value quietly clamped: a run silently
+     * Out of range is a named misconfiguration rather than a value clamped: a run silently
      * moved from the 12 somebody typed to 9 is a run that answered a question nobody asked.
      */
     private function validatedLevel(): int|false|null
@@ -54,7 +54,7 @@ trait SharesRunOptions
     /**
      * The categories to scope to, or false when one of them is not a category.
      *
-     * A quietly dropped token would scope a run to nothing and let it read as clean — the silent
+     * A dropped token would scope a run to nothing and let it read as clean — the silent
      * green this package refuses, arriving through a typo rather than through a bug.
      *
      * @return list<string>|false|null

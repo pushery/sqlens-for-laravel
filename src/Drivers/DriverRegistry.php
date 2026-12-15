@@ -38,7 +38,7 @@ use Pushery\SQLens\Today;
  * The extension point takes new drivers; it never overwrites a core decision. A
  * duplicate key throws rather than silently overwriting. The reserved keys
  * (`mariadb`, `sqlite`, `sqlsrv`) are non-goals: extending them throws, so
- * the unsupported path can never be quietly bypassed — this is the one place the
+ * the unsupported path can never be bypassed — this is the one place the
  * blocklist lives. Resolution is lazy and deterministic (no class scans, no
  * autoload-order dependence).
  */
@@ -49,7 +49,7 @@ final class DriverRegistry implements DebtStandingResolvers, SessionDefenses
      *
      * It lives here rather than in a class of its own, and that is the whole point: exactly three
      * files in this package may know both engines, and the purity census pins them so a fourth
-     * cannot slip in quietly. This registry is already one of the three — the mapping belongs beside
+     * cannot slip in unnoticed. This registry is already one of the three — the mapping belongs beside
      * the other driver mappings rather than growing the set of files that carry engine knowledge.
      *
      * An unrecognized driver gets PostgreSQL's defense rather than none, and the asymmetry is
