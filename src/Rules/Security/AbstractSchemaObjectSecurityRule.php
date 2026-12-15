@@ -20,7 +20,7 @@ use Pushery\SQLens\Rules\AbstractCatalogRule;
  * `category()` was written out in every security rule and every security topic base — the same three
  * lines, once per file. Repetition is the smaller half of the problem; the larger half is that a
  * repeated answer can be given WRONGLY in one place, and a security rule filed under another
- * category is not a loud failure. It leaves the security suite, quietly, while still passing every
+ * category is not a loud failure. It leaves the security suite without a sign, while still passing every
  * test it has. Declared `final` here, that stops being possible rather than merely unlikely.
  *
  * ## What it requires

@@ -45,7 +45,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  * ## A run that checked nothing never reports a pass
  *
  * The oldest guarantee in this file, and the one that has outlived every other line of it. A
- * command that resolves its flags, finds nothing to run, and exits quietly with a zero is
+ * command that resolves its flags, finds nothing to run, and exits with a zero is
  * indistinguishable from one that examined a database and found it sound — and the second reading
  * is the one a person makes. So a run whose filters admit no rule ends in an `undetermined`
  * finding carrying {@see SecurityNotice::NothingChecked} and a sentence saying what did not happen.

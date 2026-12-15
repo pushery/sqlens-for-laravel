@@ -82,7 +82,7 @@ final readonly class CatalogCanonicalizer
         // part rather than a refinement. Applied to the whole expression they reach into the
         // default's VALUE: `'a  b'` lost its second space, `'a::b'` lost its tail, and `'now'` —
         // a real PostgreSQL default, not a contrivance — came back as `'NOW'`. A normalization
-        // step that quietly edits the value it is normalizing is the worst shape a comparison
+        // step that edits the value it is normalizing is the worst shape a comparison
         // layer can take, because the diff it then prints is one it caused itself.
         //
         // The literals are found by a scan rather than a pattern. A pattern that matches a quoted

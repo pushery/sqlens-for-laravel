@@ -24,7 +24,7 @@ namespace Pushery\SQLens\Agent\Mcp;
  *
  * The completeness that costs is bought back by a test instead: it walks `GuardBlockReason::cases()`
  * and holds every one of them to a sentence of its own here. A fourth reason added upstream fails
- * that test rather than falling quietly into the generic line below.
+ * that test rather than falling into the generic line below.
  *
  * ## Why the generic line exists at all
  *

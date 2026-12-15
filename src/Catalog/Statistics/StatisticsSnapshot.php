@@ -20,7 +20,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * a reading that got half of what it asked for, because a half-read set of statistics looks exactly
  * like a complete one to everything downstream. The consumer here is a severity escalation, so the
  * failure has a shape: a migration weighted as safe because the reading that would have shown the
- * table is enormous quietly returned nothing.
+ * table is enormous returned nothing.
  *
  * ## This is CONTEXT, not a subject
  *

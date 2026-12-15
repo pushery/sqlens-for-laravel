@@ -21,7 +21,7 @@ use Pushery\SQLens\Subjects\CaptureMode;
  * nothing itself: it must not reach for the migrator repository, the filesystem,
  * or a connection to decide what is pending. That resolution has exactly one
  * home (the lint command), because two resolutions would eventually disagree
- * about which migrations a run covered — and a run that quietly covered fewer
+ * about which migrations a run covered — and a run that covered fewer
  * migrations than the user believes is a silent green.
  */
 interface Captor

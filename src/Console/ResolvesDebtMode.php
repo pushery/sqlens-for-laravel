@@ -14,7 +14,7 @@ use Pushery\SQLens\Deploy\DebtMode;
  * Two commands can record now — `sqlens:lint` from the migrations it reads, `sqlens:audit` from the
  * catalog it reads — and the second one arrived because a debt only the catalog knows about could
  * never be dated. What must not arrive with it is a second opinion about what the flag means: a
- * typo refused in one command and quietly treated as `check` in the other is exactly the kind of
+ * typo refused in one command and treated as `check` in the other is exactly the kind of
  * difference nobody notices until an operator believes they recorded something and did not.
  *
  * The flag's DESCRIPTION stays per-command, deliberately. The two record different populations —
@@ -27,7 +27,7 @@ trait ResolvesDebtMode
      * The debt mode this run was asked for, or false when the flag names one that does not exist.
      *
      * False rather than a fallback to {@see DebtMode::Check}: an unknown value is almost always a
-     * typo or a rename, and quietly doing the safe thing means the operator believes they asked for
+     * typo or a rename, and doing the safe thing without a word means the operator believes they asked for
      * a recording run and got a checking one. The message names every accepted spelling, so the
      * fix does not need the documentation.
      */

@@ -64,7 +64,7 @@ use Throwable;
  *
  * `autovacuum_freeze_max_age` is tunable and frequently tuned — a busy instance raises it, a managed
  * provider may ship its own default. A check holding an age against a hard-coded 200 million would
- * be wrong in both directions on such an instance, quietly. `current_setting()` asks.
+ * be wrong in both directions on such an instance, with nothing to show it. `current_setting()` asks.
  *
  * A table can carry its own `autovacuum_freeze_max_age` in `reloptions`, and autovacuum takes the
  * lower of it and the cluster's: a table's own value can only move the line closer. So the threshold

@@ -845,7 +845,7 @@ final class SQLensServiceProvider extends ServiceProvider
             //
             // In an ordinary application Laravel's package discovery has already registered it and
             // this call is a no-op. It exists for the applications where discovery is off or the
-            // provider list is explicit — where the server would otherwise be quietly deaf.
+            // provider list is explicit — where the server would otherwise hear nothing and say nothing.
             if (class_exists(McpServiceProvider::class)) {
                 $this->app->register(McpServiceProvider::class);
             }
@@ -887,9 +887,8 @@ final class SQLensServiceProvider extends ServiceProvider
      *
      * A method rather than a ternary at the call site, and for a reason that is about the compiler
      * rather than about style: the `: null` arm is a literal, so it carries no runtime opcode and a
-     * line-based coverage driver reports it as never executed however many tests take it. Measured
-     * here, and the same mechanism as the folded string in `TimeBudgetNotice` — an unmeasurable line
-     * under a 100% floor is a floor that cannot be met.
+     * line-based coverage driver reports it as never executed however many tests take it, the same
+     * mechanism as the folded string in `TimeBudgetNotice`.
      *
      * Not a cast, either. `'50GB'` casts to fifty BYTES, which would report a nearly full disk on a
      * healthy volume; a value that is not an integer is a claim this check does not have.
@@ -992,11 +991,9 @@ final class SQLensServiceProvider extends ServiceProvider
         /** @var array<string, mixed> $guard */
         $guard = is_array($declared = $config->get('sqlens.guard')) ? $declared : [];
 
-        // One null gate, and it is the resolver's. An earlier `if (($guard['profile'] ?? null) ===
-        // null) return;` stood here as well, which read as defensive and was the opposite: it made
-        // the resolver's own null unreachable from this method, so the branch below could never run
-        // and the 100% floor reported it — correctly — as a line no test can reach. Two gates on one
-        // condition means one of them is always dead.
+        // One null gate, and it is the resolver's. A second `if (($guard['profile'] ?? null) ===
+        // null) return;` here would make the resolver's own null unreachable from this method, so the
+        // branch below could never run: two gates on one condition means one of them is always dead.
         //
         // What the early return bought was skipping two config reads on a boot with no guardrail.
         // That is `database.connections` and `logging.channels`, both already resolved by the time

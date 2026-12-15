@@ -62,7 +62,7 @@ final readonly class FindingFingerprint
      * Rebuild a fingerprint from a value read back out of a baseline file. The
      * shape is validated rather than trusted: a truncated or hand-edited value
      * would silently match nothing, which reads exactly like "this finding is new"
-     * and would quietly un-suppress an accepted finding.
+     * and would un-suppress an accepted finding without a word.
      */
     public static function fromStored(string $value): ?self
     {

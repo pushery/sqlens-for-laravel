@@ -85,7 +85,7 @@ final readonly class CheckSequence
                     $id,
                     UndeterminedReason::RunTimeBudgetExhausted,
                     'the run reached its time budget before this check started, so it never asked. '
-                    .'Reported rather than omitted: a gate that quietly ran half its checks and '
+                    .'Reported rather than omitted: a gate that ran half its checks and '
                     .'answered clean would be trusted like a complete one.',
                 );
 

@@ -14,7 +14,7 @@ use Pushery\SQLens\Subjects\SubjectContext;
  * What a shadow run's orphan sweep did on the server, as the run reports it.
  *
  * The sweep drops databases, on a server the operator owns, in a run that was asked to look at
- * migrations. That is the one thing such a run must never do quietly, so a sweep with anything to
+ * migrations. That is the one thing such a run must never do without saying so, so a sweep with anything to
  * say becomes a notice: a pass naming what it removed, or an undetermined naming what it found and
  * could not remove, or saying that it could not look. A sweep that found nothing says nothing,
  * because there is nothing on the server to account for.

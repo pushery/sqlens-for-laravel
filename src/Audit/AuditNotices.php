@@ -340,7 +340,7 @@ final readonly class AuditNotices
     public static function divergentPin(InstanceTarget $target, SubjectContext $context): Finding
     {
         // Both halves read off the target once, because the notice's whole job is to name them and a
-        // sprintf that quietly rendered an empty string would produce `The host "" was pinned` —
+        // sprintf that rendered an empty string would produce `The host "" was pinned` —
         // a sentence that says nothing while looking like a sentence.
         $identity = $target->identity;
 

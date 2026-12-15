@@ -345,7 +345,7 @@ final readonly class PgsqlSecurityReader implements SecurityReader
      * `acldefault(objtype, owner)` is the ACL PostgreSQL gives a freshly created object of that type,
      * and the owner's entry in it is by definition every privilege the type permits. So the complete
      * set is READ rather than kept in a list here: `MAINTAIN` arrived in 17 and the next one will
-     * arrive the same way, and a hand-kept list would then quietly stop recognizing `GRANT ALL`.
+     * arrive the same way, and a hand-kept list would then stop recognizing `GRANT ALL`.
      *
      * A separate statement from the grants query, deliberately. That query is one round trip because
      * the grants it reads can change between two; this answers a property of the server version,
@@ -1272,8 +1272,8 @@ final readonly class PgsqlSecurityReader implements SecurityReader
      * returns NULL for `database` and `user_name` on a line the server could not parse — a state this
      * suite cannot stage, because it would mean writing a broken line into the host's own pg_hba.conf
      * and reloading the cluster. A separate `if ($value === null) return []` branch would therefore be
-     * a line no test on any machine can reach, which under a 100% floor is a line that has to be
-     * either exercised or removed. Coalescing to the empty string reaches the identical result through
+     * a line no test on any machine can reach. Coalescing to the empty string reaches the identical
+     * result through
      * the path the other rows already prove: `explode(',', '')` is `['']`, and the filter drops it.
      *
      * @return list<string>

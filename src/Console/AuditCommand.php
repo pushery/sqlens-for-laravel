@@ -174,7 +174,7 @@ final class AuditCommand extends Command
 
         // Named before the run, like every other flag whose wrong value would otherwise be found
         // out after the catalog has been read: an operator who typed `--debt=recrod` believes they
-        // recorded something, and a run that quietly checked instead would confirm that belief.
+        // recorded something, and a run that checked instead would confirm that belief.
         $debt = $this->validatedDebtMode();
 
         if ($debt === false) {

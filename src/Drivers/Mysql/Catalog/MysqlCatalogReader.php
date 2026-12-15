@@ -173,15 +173,18 @@ final readonly class MysqlCatalogReader implements CatalogReader, ReadsKeyCounte
             // no row for such a table. A table without a visible key is then a question rather than an
             // answer, and every table read in such a session says so. A server without the variable
             // leaves a skip.
-            $keyDisplay = DatabaseErrorTranslator::attempt(
+            $keyDisplay = DatabaseErrorTranslator::attemptBounded(
                 fn (): array => $this->rows($reader, 'SELECT @@show_gipk_in_create_table_and_information_schema AS v', []),
                 SchemaObjectType::Table,
                 'show_gipk_in_create_table_and_information_schema',
+                $this->session,
                 $skips,
             );
             $keysHidden = $this->str($keyDisplay[0] ?? [], 'v') === '0';
 
-            foreach ($this->tables($reader, $schemas) as $row) {
+            // Every reading below names its own time budget and its error as a skip, so a reading that
+            // stops leaves the others to run, and the audit reports what it read instead of ending.
+            foreach (DatabaseErrorTranslator::attemptBounded(fn (): array => $this->tables($reader, $schemas), SchemaObjectType::Table, 'tables', $this->session, $skips) as $row) {
                 $isView = $this->str($row, 'table_type') === 'VIEW';
                 $type = $isView ? SchemaObjectType::View : SchemaObjectType::Table;
 
@@ -213,7 +216,7 @@ final readonly class MysqlCatalogReader implements CatalogReader, ReadsKeyCounte
             }
 
             if ($request->wants(SchemaObjectType::Collation)) {
-                foreach ($this->schemaDefaults($reader, $schemas, $canonicalizer) as $object) {
+                foreach (DatabaseErrorTranslator::attemptBounded(fn (): array => $this->schemaDefaults($reader, $schemas, $canonicalizer), SchemaObjectType::Collation, 'schema defaults', $this->session, $skips) as $object) {
                     $objects[] = $object;
                 }
             }
@@ -229,10 +232,11 @@ final readonly class MysqlCatalogReader implements CatalogReader, ReadsKeyCounte
 
                 // A battery that fails becomes a named skip and the reading continues; the shared
                 // helper is what keeps the two drivers from drifting apart on that.
-                $read = DatabaseErrorTranslator::attempt(
+                $read = DatabaseErrorTranslator::attemptBounded(
                     static fn (): array => $query($reader, $schemas, $canonicalizer),
                     $type,
                     $type->value.'s',
+                    $this->session,
                     $skips,
                 );
 
@@ -245,12 +249,13 @@ final readonly class MysqlCatalogReader implements CatalogReader, ReadsKeyCounte
             // read: a routine whose body `information_schema` blanks becomes a skip of its own, and
             // the battery's uniform three-argument shape has no room to hand that back.
             if ($request->wants(SchemaObjectType::Routine)) {
-                $read = DatabaseErrorTranslator::attempt(
+                $read = DatabaseErrorTranslator::attemptBounded(
                     function () use ($reader, $schemas, $canonicalizer, &$skips): array {
                         return $this->routines($reader, $schemas, $canonicalizer, $skips);
                     },
                     SchemaObjectType::Routine,
                     'routines',
+                    $this->session,
                     $skips,
                 );
 
@@ -260,13 +265,13 @@ final readonly class MysqlCatalogReader implements CatalogReader, ReadsKeyCounte
             }
 
             if ($request->wants(SchemaObjectType::Trigger)) {
-                foreach ($this->triggers($reader, $schemas, $canonicalizer) as $object) {
+                foreach (DatabaseErrorTranslator::attemptBounded(fn (): array => $this->triggers($reader, $schemas, $canonicalizer), SchemaObjectType::Trigger, 'triggers', $this->session, $skips) as $object) {
                     $objects[] = $object;
                 }
             }
 
             if ($request->wants(SchemaObjectType::Event)) {
-                foreach ($this->events($reader, $schemas, $canonicalizer) as $object) {
+                foreach (DatabaseErrorTranslator::attemptBounded(fn (): array => $this->events($reader, $schemas, $canonicalizer), SchemaObjectType::Event, 'events', $this->session, $skips) as $object) {
                     $objects[] = $object;
                 }
             }
@@ -1059,10 +1064,9 @@ final readonly class MysqlCatalogReader implements CatalogReader, ReadsKeyCounte
                 // attribute off that row reported null for an index that plainly has one.
                 $grouped[$key]['expression'] ??= $expression;
 
-                // `??` rather than a branch, and the coverage floor is the reason. On 8.0.13+ a null
-                // COLUMN_NAME always arrives with EXPRESSION filled -- measured on 8.4.10 -- so a
-                // guard written for the other case is a line no run can enter, and a 100% floor says
-                // exactly that about it. The empty name keeps the same fail-closed behavior without
+                // `??` rather than a branch. On 8.0.13+ a null COLUMN_NAME always arrives with
+                // EXPRESSION filled -- measured on 8.4.10 -- so a guard written for the other case is a
+                // line no run can enter. The empty name keeps the same fail-closed behavior without
                 // one: a key position naming nothing shows no parenthesis among the key columns, so
                 // {@see IndexComprehension} refuses the index rather than comparing an empty list.
                 $column = $expression ?? '';

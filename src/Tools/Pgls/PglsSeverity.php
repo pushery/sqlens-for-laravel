@@ -10,7 +10,7 @@ namespace Pushery\SQLens\Tools\Pgls;
  * A closed set, and measured rather than assumed: these three are what the 0.25.7 catalog
  * actually carries. That matters because the alternative — accepting whatever word arrives and
  * defaulting the unrecognized ones to something harmless — is how a tool that started emitting a
- * fourth level would have every finding at that level quietly filed as the mildest one. An
+ * fourth level would have every finding at that level filed as the mildest one without a word. An
  * unknown severity is a report this adapter has not been written to read, which is exactly when
  * it should say so instead of guessing.
  *

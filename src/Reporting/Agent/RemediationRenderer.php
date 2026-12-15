@@ -277,7 +277,7 @@ final readonly class RemediationRenderer
      * A statement payload rewrites something in front of the reader: "in this migration" and "in a
      * later migration" both point at files that exist. A state payload points at nothing — the
      * finding came from reading a database, and the fix is a migration nobody has written. "In a
-     * later migration" there quietly implies an earlier one.
+     * later migration" there wrongly implies an earlier one.
      *
      * The subject comes from the payload, never from a shape this renderer recognizes. Exactly
      * one place knows which of the two a template is about, and it is the field the producer set. A

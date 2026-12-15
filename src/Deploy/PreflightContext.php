@@ -22,7 +22,7 @@ use Pushery\SQLens\Rules\ServerVersion;
  *
  * A check that resolved the pending migrations itself would be a second code path beside
  * `sqlens:lint`, free to disagree with it about which migrations are pending and what they say.
- * Two answers to that question is how a CI result and a deploy result start diverging quietly.
+ * Two answers to that question is how a CI result and a deploy result start diverging unnoticed.
  *
  * And the BUDGET has to be shared to mean anything. Each check receiving its own five seconds is a
  * gate with no bound at all; what bounds a run is one deadline that every check reads and spends

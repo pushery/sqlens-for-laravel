@@ -17,7 +17,7 @@ use Pushery\SQLens\Capture\PreScan\ScannedMigration;
  * in front of the sub-second fast path.
  *
  * A detector reports hits; it never decides what happens next. Turning hits into
- * an `undetermined` result — and, crucially, into a migration that is not
+ * an `undetermined` result, and into a migration that is not
  * pretend-executed — is the gate's job, deliberately separate: a detector that
  * could also suppress execution would make "found something" and "prevented
  * something" the same code path, and only one of them is a detection concern.

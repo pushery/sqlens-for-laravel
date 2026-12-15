@@ -8,7 +8,7 @@ namespace Pushery\SQLens\Deploy;
  * What a run is allowed to do with the debt account.
  *
  * The default is {@see self::Check} and that is the whole design: `sqlens:lint` is side-effect free
- * unless somebody asks for a write. A tool that quietly edited a committed file during an ordinary
+ * unless somebody asks for a write. A tool that edited a committed file during an ordinary
  * lint would put its own opinion into version control without anyone choosing it — and the first
  * anybody heard of it would be a diff they did not make.
  *

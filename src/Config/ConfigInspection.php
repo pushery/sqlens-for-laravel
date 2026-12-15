@@ -25,7 +25,7 @@ namespace Pushery\SQLens\Config;
  * {@see ConfigValidator::validate()} is the older, narrower door and still answers with the fatal
  * list alone. It delegates here rather than walking a second time: a second walk is a second
  * definition of what the schema means, and the two would agree for a long while before disagreeing
- * once, quietly. That is the failure this package keeps finding in its own guards.
+ * once, with nothing to show it. That is the failure this package keeps finding in its own guards.
  */
 final readonly class ConfigInspection
 {

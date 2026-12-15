@@ -9,7 +9,7 @@ namespace Pushery\SQLens\Tools\Squawk;
  *
  * An honesty instrument, not a marketing one. Its job is to make "we do not check this"
  * visible — including where the decision not to check was deliberate, which is the entry a
- * comparison table would quietly leave out.
+ * comparison table would leave out.
  */
 enum SquawkParityStatus: string
 {

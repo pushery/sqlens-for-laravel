@@ -84,6 +84,9 @@ final readonly class SecurityRuleSet
             new GrantToPublicRule($projectRoot),
             new ExcessiveGrantRule($projectRoot),
             new DefinerWithoutSearchPathRule($projectRoot),
+            // The other half of the same statement: a pinned path that does not end with pg_temp.
+            // The two split the definer routines between them, so neither reports what the other does.
+            new DefinerUnsafePathInMigrationRule($projectRoot),
             new BroadGrantScopeRule($projectRoot),
             new AdminPrivilegeInMigrationRule($projectRoot),
             // The other shape an account acquires server power in: not a privilege in a list,

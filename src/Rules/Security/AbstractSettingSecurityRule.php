@@ -20,7 +20,7 @@ use Pushery\SQLens\Rules\Settings\AbstractServerSettingRule;
  * the two meet at the contract instead of at a parent.
  *
  * Everything else is identical: `category()` is fixed and `final` so a security setting rule cannot
- * quietly file itself elsewhere, `severity()` comes from the rule, and `limitations()` defaults to
+ * file itself elsewhere, `severity()` comes from the rule, and `limitations()` defaults to
  * empty until a rule has something honest to put there.
  */
 abstract class AbstractSettingSecurityRule extends AbstractServerSettingRule implements DeclaresSecurityPosture, JudgesTheServerItRunsOn

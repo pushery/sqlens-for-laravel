@@ -123,7 +123,7 @@ final class ModelCastReader
      * Whether every model this reader was given failed to answer.
      *
      * The summary line the guardrail asks for: a run in which nothing could be determined must say
-     * so, because a privacy pack that quietly determines nothing is the worst version of itself.
+     * so, because a privacy pack that determines nothing and says nothing is the worst version of itself.
      */
     public function readNothing(): bool
     {

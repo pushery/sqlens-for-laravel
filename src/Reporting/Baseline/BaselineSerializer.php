@@ -239,7 +239,7 @@ final readonly class BaselineSerializer
     private function fingerprint(mixed $value, int $index, string $path): FindingFingerprint
     {
         // A truncated or hand-edited fingerprint would match nothing, which reads
-        // exactly like "this finding is new" and would quietly un-suppress it.
+        // exactly like "this finding is new" and would un-suppress it without a word.
         $fingerprint = is_string($value) ? FindingFingerprint::fromStored($value) : null;
 
         return $fingerprint ?? throw UnreadableBaseline::entryFieldOutOfShape(

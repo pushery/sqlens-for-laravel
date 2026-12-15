@@ -522,7 +522,7 @@ final readonly class ConsoleReporter implements Reporter
      *     [fail]  SEC.AUTH.HBA_TRUST_LOCAL  sqlens.lint  severity=medium  hba_rule
      *
      * A rule id, a label, and two dials: nothing saying what was found, and nothing saying where to
-     * read about it. The message and the documentation URL are first-class fields on every finding,
+     * read about it. The message and the documentation URL are fields of their own on every finding,
      * and the person at the terminal is the one reader who cannot go and look the id up in a schema.
      *
      * The two fields are not named here in their `ClassName::$field` form: a text scan for a

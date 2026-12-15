@@ -62,7 +62,7 @@ final readonly class PairedViewDedupeSuppressionSource
         // a security rule into a pass on every server.
         //
         // It refuses anyway, for a reason that does not depend on the direction: a shipped file that
-        // cannot be read is a broken installation, and a run that quietly reports duplicates leaves the
+        // cannot be read is a broken installation, and a run that reports duplicates without a word leaves the
         // operator with output they cannot explain. One rule for every shipped register also needs no
         // list of exceptions, and such a list is how loaders drift apart.
         $shipped = dirname(__DIR__, 3).'/resources/data/rule-dedupe-views.json';

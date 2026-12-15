@@ -15,7 +15,7 @@ namespace Pushery\SQLens\Deploy\Drift;
  * comparison has to say. So {@see DriftReport::$blindSpots} travels through untouched, and a run
  * carrying one stays inconclusive however many exclusions it has.
  *
- * ## A stale entry is reported, never dropped quietly
+ * ## A stale entry is reported, never dropped
  *
  * An entry that covered nothing is collected and handed back. Excludes that nobody prunes grow into
  * a ceiling under which real drift disappears — and the growth is invisible, because a file with

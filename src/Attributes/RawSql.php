@@ -21,7 +21,7 @@ use Attribute;
  *
  * Run both through one channel and a report can no longer distinguish "somebody looked at this and
  * accepted it" from "this was never a finding". That distinction is the whole reason this package
- * carries a `suppressed_by` field, so collapsing it here would quietly remove the answer to a
+ * carries a `suppressed_by` field, so collapsing it here would remove the answer to a
  * question every audit asks.
  *
  * The ownership follows the same line: suppression is one component's concern, justification is the

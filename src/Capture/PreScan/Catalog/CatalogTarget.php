@@ -61,7 +61,7 @@ final readonly class CatalogTarget
      * Parse a written target. A form this grammar does not describe is a named
      * error, never a silently non-matching entry: an entry that matches nothing
      * looks exactly like a surface that is not dangerous, which is the one
-     * mistake a catalog must not be able to make quietly.
+     * mistake a catalog must not be able to make without an error.
      */
     public static function parse(string $raw, string $origin): self
     {

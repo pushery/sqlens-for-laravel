@@ -10,7 +10,7 @@ namespace Pushery\SQLens\Capture\Shadow;
  * Old shadow databases are always REPORTED (a leak the user should know about);
  * they are only DROPPED behind the production guard, because dropping is a
  * database-mutating action. Separating the two makes "found but not removed" (guard
- * held, report-only) a first-class, visible outcome rather than a silent no-op.
+ * held, report-only) a visible outcome of its own rather than a silent no-op.
  *
  * A sweep that could not even list the shadow databases is a third outcome, and it is
  * not an empty one: nobody knows what is left, so it says so rather than reading as

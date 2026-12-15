@@ -97,7 +97,7 @@ final readonly class JsonEnvelope
      *
      * Its own register rather than an appendix to the one above, and the distinction is not
      * bookkeeping: `RUN_FIELDS_ADDED_IN_V4` is a claim about which schema a consumer needs in order
-     * to see those keys. Quietly adding a field to it would tell a reader on version 4 that they
+     * to see those keys. Adding a field to it unannounced would tell a reader on version 4 that they
      * already had this one, which is exactly the silent contract change the registers exist to
      * prevent.
      *
@@ -115,7 +115,7 @@ final readonly class JsonEnvelope
 
         // Which policy a drift run applied — `report` or `gate` — null on a producer that has none.
         //
-        // Announced here rather than added quietly for the reason the register above states: a run
+        // Announced here rather than added unannounced for the reason the register above states: a run
         // field that appears without being declared is the silent contract change these lists exist
         // to prevent. It joins version 5 rather than opening a sixth because version 5 has not
         // shipped — no consumer holds it yet, so nobody is being told they already had this key.
@@ -172,7 +172,7 @@ final readonly class JsonEnvelope
         // reads as "no such contract" rather than "nothing to show you".
         'remediation_contract',
 
-        // Which maturity tiers the run admitted. Announced rather than added quietly, for the reason
+        // Which maturity tiers the run admitted. Announced rather than added without a word, for the reason
         // this register exists — and it joins version 5 rather than opening a sixth because version 5
         // has not shipped: the package carries no release tag at all, so no consumer holds any
         // version of this envelope and nobody is being told they already had this key.
@@ -383,7 +383,7 @@ final readonly class JsonEnvelope
     public const array FIELDS_ADDED_IN_V3 = [
         'blocked_by',
         // Present only when a payload existed and was refused — never for a rule that produced
-        // none. Declared rather than shipped quietly for the reason the register exists at all: a
+        // none. Declared rather than shipped without a word for the reason the register exists at all: a
         // field a consumer cannot see coming is a contract change wearing an unchanged version.
         'remediation_refusal',
     ];

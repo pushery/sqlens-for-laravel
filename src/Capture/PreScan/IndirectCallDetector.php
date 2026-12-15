@@ -278,7 +278,7 @@ final readonly class IndirectCallDetector implements PreScanDetector
     /**
      * Whether a written allowlist entry is a class or a namespace prefix — the
      * predicate the config validator asks, so a typo is a named violation rather
-     * than an exemption that quietly never applies.
+     * than an exemption that never applies.
      */
     public static function acceptsAllowlistEntry(string $written): bool
     {

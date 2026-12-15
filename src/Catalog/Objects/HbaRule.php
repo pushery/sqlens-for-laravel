@@ -22,7 +22,7 @@ namespace Pushery\SQLens\Catalog\Objects;
  * problem with the reading — the server is telling us, in its own words, that one of its
  * authentication rules is broken. A file holding such a line is not loaded at all, so the server keeps
  * running on the rules it loaded before; that is a security fact and it belongs in a report rather
- * than in an exception. Hence `error` is a first-class field here, and {@see self::isBroken()} exists
+ * than in an exception. Hence `error` is a field of its own here, and {@see self::isBroken()} exists
  * so a rule can say so without string-matching.
  *
  * ## What is deliberately not normalized

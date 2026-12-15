@@ -8,7 +8,7 @@ namespace Pushery\SQLens\Tools;
  * Why a position an external tool reported could not be turned back into a statement.
  *
  * Four causes and not one word, because the alternative to naming them is the failure this whole
- * unit exists to prevent: quietly attributing an unmappable position to statement 0. That does
+ * unit exists to prevent: attributing an unmappable position to statement 0 without a word. That does
  * not look like an error — it looks like a finding on the first statement of the migration, and
  * the baseline written from it then shifts the moment anything about the file changes.
  */

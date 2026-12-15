@@ -21,7 +21,7 @@ namespace Pushery\SQLens\Catalog\Canonical;
  * - **`tinyint(1)` is not `boolean`.** It is the convention Laravel uses for one, and MySQL 8.4
  *   keeps the width on `tinyint` for exactly that reason while having dropped display widths from
  *   every other integer. But the column can hold -128 to 127, and canonicalizing it to `boolean`
- *   would erase that — quietly, in the layer whose job is to stop information from being erased.
+ *   would erase that without a trace, in the layer whose job is to stop information from being erased.
  * - **MySQL's `timestamp` is not PostgreSQL's `timestamp`.** MySQL's is time-zone aware (stored as
  *   UTC and converted on the way out); PostgreSQL's is time-zone NAIVE, and its aware type is
  *   `timestamptz`. Mapping the two names together would equate a correct column with the exact

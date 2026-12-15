@@ -22,7 +22,7 @@ use Pushery\SQLens\Security\SecretLiteralMask;
  * - **The active connection's values** — host, user, password, database, DSN. These are known
  *   strings, so they are masked by matching them, and {@see CredentialRedaction} already owns that
  *   comparison. It is used rather than reimplemented: a second masker would agree for a long time
- *   and then disagree once, quietly, in whichever direction nobody looks.
+ *   and then disagree once, unnoticed, in whichever direction nobody looks.
  * - **A password literal inside SQL a migration wrote** — `CREATE USER … PASSWORD '…'` and its
  *   relatives. This value is not known in advance; it is somebody's typo committed six months ago.
  *   So it is found by the SHAPE of the statement, never by a list of example passwords, which would
@@ -57,7 +57,7 @@ final readonly class Redactor
      * The shape pass used to be a pattern list right here. It moved to {@see SecretLiteralMask} when
      * a second surface needed it: a rule that quotes the statement it is reporting hands that text
      * to the JSON envelope and to SARIF, neither of which passes through this class. Two lists would
-     * have agreed for a long time and then disagreed once, quietly.
+     * have agreed for a long time and then disagreed once, unnoticed.
      */
     public function in(string $text): string
     {

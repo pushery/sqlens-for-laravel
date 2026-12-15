@@ -44,7 +44,7 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
  *
  * ## A file it cannot format is REPORTED, never skipped
  *
- * A formatter that quietly passed over what it could not parse would report a clean tree while
+ * A formatter that passed over what it could not parse would report a clean tree while
  * leaving the one file somebody needs to look at untouched — and `--check` would call that repository
  * formatted. Every undetermined result is named, with its reason, and it moves the exit code.
  *

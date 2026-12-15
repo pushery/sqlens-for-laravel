@@ -314,7 +314,7 @@ final readonly class PendingMigrationResolver implements PendingResolver
      * ## What is deliberately not filtered
      *
      * A path somebody named. `--path`, `sqlens.migration_paths` and `--file` are a person saying
-     * "these", and quietly dropping part of what they named would make the argument advisory. The
+     * "these", and dropping part of what they named would make the argument advisory. The
      * caller decides that and it arrives here as `$includeVendorMigrations`.
      *
      * `sqlens:predeploy` passes true as well, and that one is not a preference: a package's

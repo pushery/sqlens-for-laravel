@@ -433,9 +433,9 @@ final readonly class DriverCaptorFactory
         // could enter: every caller passes one of the two keys. `sweeperFor()` is reached only through
         // `shadow()`, which returns `unknownDriver` unless `formatterFor($key)` answered, and that
         // answers for `pgsql` and `mysql` and nothing else; the name factories in `provisionerFor()`
-        // sit inside the arm of their own engine. An unreachable line is not a gap a test can close —
-        // it is a claim the code makes about a state it has already excluded — and it cost the 100%
-        // floor on `develop` until it was removed rather than tested around.
+        // sit inside the arm of their own engine. An unreachable line is not a gap a test can close:
+        // it is a claim the code makes about a state it has already excluded, so it is left out
+        // rather than tested around.
         //
         // Returning `null` there was also the wrong answer in the direction that matters: it means
         // "this run sweeps nothing", and a leak nobody sweeps is invisible.

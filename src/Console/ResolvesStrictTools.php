@@ -26,7 +26,7 @@ trait ResolvesStrictTools
      *
      * ON wins when somebody passes both. There is no reading of "strict and not strict" that is
      * true, so the choice is which mistake to make — and the stricter one surfaces a missing tool
-     * instead of quietly checking less than the caller asked for.
+     * instead of checking less than the caller asked for.
      */
     private function strictToolsOverride(): ?bool
     {

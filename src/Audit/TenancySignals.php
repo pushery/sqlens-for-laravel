@@ -18,7 +18,7 @@ use Pushery\SQLens\Drivers\EffectiveConnectionConfig;
  * code. The reader draws a conclusion about their system from a statement about one of its
  * customers.
  *
- * SQLens does not resolve that quietly. It asks the project to say which tenant its report is
+ * SQLens does not pick a tenant for the project. It asks the project to say which tenant its report is
  * about, and says so in the header. The alternative — looping over tenant connections and merging
  * the results — is deliberately not built: an aggregate over tenants is a different kind of claim
  * (it would have to say which tenants disagreed and why), and building the loop without that would

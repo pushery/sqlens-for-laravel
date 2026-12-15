@@ -123,7 +123,7 @@ final readonly class MigrationVerdicts
      * So it is derived once, here, at the seam every migration finding already passes through: the
      * statement's sole SUBJECT table target. Sole rather than first, deliberately — a statement
      * touching two tables it merely names has no single object whose size decides anything, and
-     * guessing one would weigh a finding against the wrong table quietly. A rule that knows better
+     * guessing one would weigh a finding against the wrong table without a word. A rule that knows better
      * still wins: an explicit `objectName` on the verdict is never overwritten.
      *
      * SUBJECT rather than merely sole, and that distinction is newer. A foreign key names two tables, so the

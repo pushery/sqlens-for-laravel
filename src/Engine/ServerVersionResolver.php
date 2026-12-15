@@ -18,7 +18,7 @@ use Pushery\SQLens\Rules\ServerVersion;
  * the target instance, so the assumed version is an explicit, versioned input rather
  * than whatever server happens to answer. When neither a pin nor a live version is
  * available, the result is a named undetermined — never a silent default that would
- * let a version-gated rule quietly pass.
+ * let a version-gated rule pass unchecked.
  *
  * It is pure: the caller acquires the real version banner (through the one
  * acquisition unit) and hands it in, so the whole precedence is unit-testable with

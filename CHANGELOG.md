@@ -2,6 +2,70 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.41.0] - 2026-12-15
+
+### ✨ Added
+
+- **`SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION` reports a `SECURITY DEFINER` routine whose pinned `search_path` does not end with `pg_temp`, in the migration that creates it.** PostgreSQL searches the caller's temporary schema for tables, views and types before every schema in the path unless the path names it, so a path that leaves `pg_temp` out, the empty path `''` included, lets a temporary table stand in for a name the routine uses, with the owner's privileges. Until now only the catalog rule `SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH` saw that, on a server where the migration had already run, and `SEC.PRIV.ROUTINE_DEFINER_NO_PATH_IN_MIGRATION` is satisfied by any pinned path. The new rule runs in `sqlens:lint` and the security suite at medium, which the shipped `security.min_severity` of `high` reports without failing the run. It reads a quoted value the way PostgreSQL does: `SET search_path = 'pg_catalog, pg_temp'` pins one schema whose name holds a comma, and is reported. The shipped registry holds **267 entries**, one more than 0.40.0: this rule. By category: 163 safety, **60 security**, 19 idiom, 15 performance, 7 convention and 3 privacy. By maturity: **256 stable**, 8 preview, 3 experimental. 185 answer to the level gate; the other **82** carry a severity: 7 critical, 33 high, **30 medium**, 8 low and 4 info. The rule carries no `downtime_class`, so 69 entries carry one, split 45 online, 20 blocking and 4 rewrite.
+
+  **Upgrade:** nothing to do. A project that sets `security.min_severity` to `medium` or lower fails a run on a migration with such a path until the path ends with `pg_temp` or the rule is ignored with a reason.
+
+### 🔧 Changed
+
+- **Some messages and register notes are worded differently.** The error for an invalid guard profile, the reason a check past the run's time budget reports, the advice for a copying column change on MySQL, the notice for a pinned tool path that does not run and the explanation of what `ALGORITHM=INPLACE` buys say what happens in fewer words, and so do eight notes in the shipped rule registers and the title or summary of three rules in the rule registry. What a run checks and what it reports stay the same.
+
+  **Upgrade:** nothing to do. A project test that compares one of these texts word for word needs the new wording.
+
+### 🐛 Fixed
+
+- **A finding of one server setting names the limits of the check that reads the settings.** Each setting reports under `DEPLOY.CONTEXT.SETTING.<NAME>`, and the limits stand on the row of the family `DEPLOY.CONTEXT.SETTING`, so the JSON report, the agent report and the console footnote, which looked a rule up by its exact id, gave none of the nine settings its limits. A member of a family now reads them from its family.
+- **`TableLookup::qualified()` counts a table as `exists()` does.** A view, a sequence or an index under the name of a table no longer gets that table's schema in front: its name comes back unchanged, as for a table no query finds, so a schema lookup or an `ALTER` meant for the table never reaches another relation.
+- **An audit states how many tables it read in `run.subject_count`.** The header field stood in every JSON report since schema version 6, and only the lint filled it, so an audit over a connection whose tenant tables stand in another schema read as clean as one over the whole database. The audit now counts the tables of the catalog it read, in the schemas `sqlens.catalog.schemas` scopes the reading to. An audit that refuses before it reads the catalog still writes `null`.
+
+  **Upgrade:** nothing to do. A gate that reads `subject_count` beside `fail` now gets a number from an audit as well.
+
+- **The deploy preflight answers `ALTER INDEX` with ownership of the index.** Laravel's `renameIndex()` writes `alter index … rename to …` on PostgreSQL, and no form of the privilege check named it, so `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` ended with `privilege_check_incomplete` for every role and held the deploy. The statement now asks for the owner of the index, which is the owner of its table, and a role that does not own it is reported as `DEPLOY.CONTEXT.GRANT.OWNERSHIP_MISSING` with advice that names the table. The same answer covers `SET TABLESPACE`, `SET (…)`, the statistics of a column and `ATTACH PARTITION`.
+
+  **Upgrade:** nothing to do. A deploy with a pending index rename is now answered rather than held as undetermined.
+
+- **`SEC.INJ.DYNAMIC_IDENTIFIER` judges every column a `groupBy()` is given.** It judged the first two arguments of every call, which fits `orderBy($column, $direction)`, so a third column from the request, as in `groupBy('region', 'channel', $request->input('bucket'))`, went unreported. `orderBy()`, `orderByDesc()`, `latest()` and `oldest()` still judge the column and the direction.
+
+  **Upgrade:** nothing to do. A project that groups by a later column from the request now sees the finding.
+
+- **A deploy finding carries the limits of its check, and `explain_rule` names them.** Every deploy check states what it does not claim, and the rule registry wrote `limitations: null` for each of them, so neither the console, `--format=agent`, the JSON report nor `explain_rule` named a deploy check's limits. The 26 deploy rows of the registry now carry them, as the rows of the other rule families do.
+
+  **Upgrade:** nothing to do. A deploy finding in the JSON report now carries `limitations`, which the schema already allowed.
+- **The examples the MCP tool `explain_rule` serves declare the transaction flag of a migration untyped.** Three of them said `public bool $withinTransaction = false;`, which PHP refuses to load because Laravel declares the property untyped; they say `public $withinTransaction = false;`. The good example of `SEC.AUTH.PASSWORD_LITERAL_IN_MIGRATION` bound `PASSWORD ?`, which PostgreSQL refuses in a role statement; it creates the role without a password.
+- **The good example of `CAP.PRESCAN.RESULT_DEPENDENT` no longer dispatches the backfill from `up()`.** A dispatch there is a side effect of the migration that `CAP.PRESCAN.SIDE_EFFECT` reports; the backfill is a command the deploy runs after `migrate`.
+- **The rule registry says that `SEC.CFG.PATCH_EOL` and `SEC.PII.UNENCRYPTED_COLUMN` decide their severity per finding.** A series whose support ends soon is reported at `medium` beside `high`, and a weak signal at `info` beside `low`, while `severity_derived` said each finding carried the one severity the registry lists.
+- **The Squawk map names the SQLens rules for renames and long identifiers.** `renaming-column` and `renaming-table` map to `PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW`, `identifier-too-long` to `PG.L4.IDENTIFIER_LENGTH`, so a Squawk finding on the same statement as one of theirs is dropped as a repeat, and the parity page no longer says SQLens has no rename rule.
+- **The catalog no longer says that `DEPLOY.PREFLIGHT.FREEZE_HORIZON` ignores a table's own reloptions.** The check reads them and measures each table against the lower of its own setting and the cluster's.
+- **`sqlens:audit` reports a catalog reading that reaches the reader's own time budget, instead of ending with an exception.** On PostgreSQL the reading of the tables, of the schemas outside the default scope, of types, collations, routines, triggers and partitions ran outside the error translation, and a privilege probe that failed left the reading's transaction aborted, so every statement after it failed as well. The audit then ended with exit code 1 and an empty `--output` file. Each of these readings now runs under a savepoint of its own and becomes a named skip when it fails, `budget exceeded` where the reader's own `statement_timeout` stopped it, and the readings after it go on; so do the column, index and constraint readings, which named their own timeout as an unexpected error. On MySQL the same readings name their own budget the same way.
+- **`sqlens:audit` reports a catalog whose first readings reach the reader's own time budget as not read.** The readings that fix the schemas in scope and the server's version come before every other, and when one of them reached the budget the audit still ended with the exception, exit code 1 and an empty `--output` file. The run now reports `AUDIT.CATALOG.UNREAD.BUDGET_EXCEEDED` for the catalog and goes out as undetermined, as it does for a server it cannot reach: 3 under `--strict`, 0 otherwise. Any other error in those readings still ends the run.
+- **A `budget exceeded` skip names the limit that fired.** Its detail named the budget of the whole reading, 5000 ms by default, while a statement or lock timeout of the reading session had stopped one query. It now names `statement_timeout` and `lock_timeout`, the settings to look at.
+- **`SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH` reads a quoted name in a routine's stored `search_path` as one schema.** PostgreSQL stores `SET search_path = 'pg_catalog, pg_temp'` as the single name `"pg_catalog, pg_temp"`, a schema that does not exist, so `pg_temp` is not in that path and is searched first. The rule split the stored value at every comma, read `pg_catalog` and `pg_temp`, and took the path for closed. It now reads the value the way PostgreSQL writes it back, reports such a routine, and asks who may write to the whole name.
+- **`SEC.PRIV.ROUTINE_DEFINER_NO_PATH_IN_MIGRATION` reads the routine's own `SET search_path` clause.** A clause inside the routine's body or in a comment counted as a pinned path, so a definer routine that pinned none was not reported; it is now. `SET search_path TO DEFAULT`, which takes the setting away, counted as pinned and is now reported as no path. A path taken `FROM CURRENT` was reported as unpinned; it is still reported, with a finding that says it pins the migration session's path, which the statement does not show.
+
+  **Upgrade:** nothing to do. A migration that sets its definer routine's path only inside the body, or resets it `TO DEFAULT`, now reports at `high`, which is what such a routine is.
+
+
+
+### 📚 Documentation
+
+- **The rule pages show examples that run as written.** The transaction flag is untyped on four pages, `SqlensIgnore` takes a list of rule ids on two, the ignore of `SEC.PRIV.GRANT_PUBLIC` is an `audit.ignore.pairs` entry, and the baseline of `SEC.SKIPPED.*` has a path relative to the repository beside `suppression.allow_undetermined`, without which no suppression hides an undetermined notice.
+- **`SEC.SKIPPED.*` grants `pg_monitor` to `sqlens_audit`**, the role the audit role page creates, and says which catalog needs `pg_read_all_data` or a superuser.
+- **`SEC.AUTH.PASSWORD_LITERAL_IN_MIGRATION` applies to MySQL 8.4 as well**, and its unreported example creates the account without a password: PostgreSQL takes no binding in a role statement.
+- **`PG.L4.TYPE_NARROWING` names the three targets it reports**, `integer`, `smallint` and `real`, and says what PostgreSQL 18 does with a parametrized one.
+- **The page of `SEC.AUTH.HBA_CLEARTEXT` links `SEC.CFG.TLS_DISABLED` by its id.**
+- **The guides teach only options the commands have.** `sqlens:doctor` answers the strict-tools question with `--strict-tools`, `--ignore-baseline` belongs to `sqlens:audit`, and both recipes for adopting a baseline name `baseline.path` first, without which `sqlens:baseline` stops on a misconfiguration.
+- **The authorization page says which commands open a connection.** `sqlens:lint` and `sqlens:baseline` read the migrations table, the server version and the catalog unless `--file=` names one migration, and `sqlens:doctor` opens nothing without `--probe`.
+- **`assume_server_version` is shown as one version string**, Laravel 12 is named beside 13 among the requirements, and a server below PostgreSQL 18 is checked with a notice rather than refused.
+- **The strictness page lists every rule that ships non-stable**, eleven against six, and the start page, the guides and the security pages drop the counts that had gone wrong: the ways to resolve an undetermined, the areas a least-privileged role leaves closed, the steps of the remediation example.
+- **The README links the page on separate migration and runtime connections**, and says what the page on false positives carries. The security suite page says that `SEC.INJ` comes from the `analyse` extension, the scope page names the analyzers SQLens reads where they are installed, and the Boost skill states what the `local` profile and a `null` connection do.
+- **The rule pages state the locks, the severities and the conditions as the rules have them.** A foreign key takes `SHARE ROW EXCLUSIVE` on both tables, which lets readers through, on the page of `PG.L2.CONSTRAINT_NOT_VALIDATED` and on the page of outages; the definer family names its critical and its medium rule; `SEC.CFG.GENERAL_LOG` says that it judges production only and that it quotes `log_output`; MySQL masks the password of `IDENTIFIED BY`; `local_infile` holds for every client or none; a `belongsTo()` takes its key from the name of its method; an empty `foreign_key_suffix` is refused before a run.
+- **Descriptions, headings and register texts read as written.** The description of `CAP.PRESCAN.INTROSPECTION_GUARD` and of the four `sql_mode` rules ends its sentence, a field name is no longer set as a heading, and the register's notes set SQL in code.
+- **The pages of `PG.L2.SET_NOT_NULL_SCAN`, `PG.L4.CHECK_ENUM_CHANGE` and `PG.L4.CONSTRAINT_VALIDATION_PENDING` offer only the sequence their rule hands over**, `not_valid_then_validate`. They listed `concurrently` as well, which only a constraint promoted from an index reaches.
+
 ## [0.40.0] - 2026-12-06
 
 ### 🔧 Changed
@@ -1915,7 +1979,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.37.0...v0.38.0

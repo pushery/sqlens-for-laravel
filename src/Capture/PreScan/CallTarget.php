@@ -8,9 +8,9 @@ namespace Pushery\SQLens\Capture\PreScan;
  * What a call in a migration actually points at, once imports and aliases are
  * resolved — or an explicit statement that it could not be resolved.
  *
- * The unresolvable case is a first-class value, not a null. A dynamic class name,
+ * The unresolvable case is a value of its own, not a null. A dynamic class name,
  * `call_user_func`, or a variable method name means the scanner genuinely does
- * not know what runs; returning null would let every caller quietly treat "I
+ * not know what runs; returning null would let every caller treat "I
  * could not tell" as "nothing dangerous here". The pre-scan is deliberately
  * conservative — unresolved is a hit, never an acquittal — and that only works if
  * the type makes the state impossible to overlook.

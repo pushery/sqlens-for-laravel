@@ -13,7 +13,7 @@ use Pushery\SQLens\Exceptions\UnknownCategory;
  * commas, trimmed, and matched against the Category enum.
  *
  * An unknown category is a misconfiguration, never a silently dropped token: a run
- * that quietly filtered to nothing would look exactly like "clean", which is the
+ * that filtered to nothing would look exactly like "clean", which is the
  * false green this package exists to refuse. The order is normalized to the enum's
  * own declaration order and duplicates are collapsed, so the header renders the
  * same selection regardless of how the user typed it.

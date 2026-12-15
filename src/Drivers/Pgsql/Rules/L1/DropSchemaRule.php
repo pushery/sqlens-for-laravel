@@ -142,9 +142,9 @@ final class DropSchemaRule extends AbstractPgsqlSafetyRule implements DeclaresLi
      * The sentence that says how far the statement reaches — its own method, not a ternary.
      *
      * Both branches are real advice rather than one branch and an empty string, so both are worth
-     * reading and both are worth covering. As a multi-line ternary inside `judge()` the coverage
-     * driver attributed only the first line of each arm and reported the continuations as
-     * unreached, which on a 100% floor is a red build over code that demonstrably ran.
+     * reading and both are worth covering. As a multi-line ternary inside `judge()` a line-based
+     * coverage driver attributes only the first line of each arm and reports the continuations as
+     * unreached, so the clause is a method of its own.
      */
     private function reachClause(string $canonical): string
     {

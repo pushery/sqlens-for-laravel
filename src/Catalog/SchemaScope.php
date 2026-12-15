@@ -33,7 +33,7 @@ namespace Pushery\SQLens\Catalog;
  *
  * `pg_catalog` and `information_schema` are the server's own bookkeeping; auditing them would report
  * hundreds of findings about tables nobody in the project wrote. They never appear in a snapshot —
- * but a config that explicitly names one is refused rather than quietly narrowed, because silently
+ * but a config that explicitly names one is refused rather than narrowed, because silently
  * removing a schema somebody asked for is the same silent no-op as the typo above. Filtering them
  * out of the DEFAULT scope is different and stays silent: nobody asked for them there, a
  * `search_path` did.
@@ -42,7 +42,7 @@ namespace Pushery\SQLens\Catalog;
  *
  * Reading a scope never discovers a sibling. A tenant-per-schema application that names two tenants
  * gets those two, not every tenant that happens to exist — the connection and the schemas are an
- * explicit statement, and an audit that quietly widened its own scope would be reporting on
+ * explicit statement, and an audit that widened its own scope would be reporting on
  * databases nobody asked about.
  *
  * ## A schema named twice is read once

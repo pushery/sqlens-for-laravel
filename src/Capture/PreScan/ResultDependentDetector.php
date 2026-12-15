@@ -101,12 +101,10 @@ final readonly class ResultDependentDetector implements PreScanDetector
                 public function up(): void
                 {
                     // The schema change is what the migration owns; the backfill is a
-                    // job the deploy runs afterwards. The migration now captures whole.
+                    // command the deploy runs after `migrate`. The migration now captures whole.
                     Schema::table('users', function (Blueprint $table): void {
                         $table->string('slug')->nullable();
                     });
-
-                    BackfillUserSlugs::dispatch();
                 }
                 PHP,
         );

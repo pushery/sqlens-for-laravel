@@ -95,7 +95,7 @@ final class MoneyColumnDictionary
         $version = $decoded['schema_version'] ?? null;
 
         // A version mismatch is refused rather than read optimistically: a shape this build does not
-        // implement, parsed as if it did, produces a dictionary that is quietly wrong — and a wrong
+        // implement, parsed as if it did, produces a dictionary that is wrong without a sign of it — and a wrong
         // money heuristic is worse than none, because it is believed.
         if ($version !== self::SCHEMA_VERSION) {
             throw new UnreadableMoneyDictionary($path, sprintf(

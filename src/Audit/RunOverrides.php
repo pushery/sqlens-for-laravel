@@ -18,7 +18,7 @@ use Pushery\SQLens\Reporting\RunContext;
  *
  * Because of what a MISSED call site would do. Two adjacent nullable booleans threaded by hand
  * through a dozen signatures is a shape where forgetting one at one site compiles, passes every
- * test that does not exercise that particular refusal path, and produces a run that quietly ignores
+ * test that does not exercise that particular refusal path, and produces a run that ignores
  * the flag it was given — while its header prints the configured value as though it were in force.
  * That is this package's own silent green, in the code that exists to forbid it.
  *

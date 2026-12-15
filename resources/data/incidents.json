@@ -8,7 +8,7 @@
       "engine": "postgres",
       "date": null,
       "date_note": "The source states the incident happened in late January and gives no year. Recorded as unknown rather than inferred from the article's edit stamp, which is a content-management date and not the incident's.",
-      "summary": "Adding a foreign key takes an ACCESS EXCLUSIVE lock on both tables. A long-running read on the parent table was still holding its own lock, so the migration queued behind it — and because a queued exclusive lock blocks everything behind it in turn, ordinary queries that would not have conflicted with either began timing out. About fifteen seconds of unplanned API downtime followed from a migration that touched no data.",
+      "summary": "On the PostgreSQL of the time, adding a foreign key took an ACCESS EXCLUSIVE lock on the table it references. A long-running read on the parent table was still holding its own lock, so the migration queued behind it — and because a queued exclusive lock blocks everything behind it in turn, ordinary queries that would not have conflicted with either began timing out. About fifteen seconds of unplanned API downtime followed from a migration that touched no data. Since 9.5 the key takes SHARE ROW EXCLUSIVE on both tables, which lets reads through and still holds back the writers behind it.",
       "source_url": "https://gocardless.com/blog/zero-downtime-postgres-migrations-the-hard-parts/",
       "source_retrieved_at": "2026-08-23",
       "prevented_by": [

@@ -109,7 +109,7 @@ final readonly class PglsRunner
             null,
             // The password and the session bounds, and nothing else. Everything the child gets is
             // named here rather than inherited, so the tool cannot pick up a `PGHOST` from
-            // whichever shell started the run and quietly audit a different server than the one
+            // whichever shell started the run and audit a different server than the one
             // under audit.
             [...$invocation->connection->environment(), self::OPTIONS_VARIABLE => $this->sessionOptions($invocation)],
         );

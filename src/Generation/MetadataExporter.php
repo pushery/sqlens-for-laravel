@@ -14,7 +14,7 @@ use Pushery\SQLens\Reporting\Agent\Redactor;
  * Every renderer is fed the same {@see RuleCatalogSnapshot} and nothing else. Not the rule
  * registry, not the configuration, not a connection: one question was asked once, and every
  * artifact answers from that one answer. A renderer allowed to consult the registry itself would
- * be a second source, and two sources agree for a long time before disagreeing quietly in the one
+ * be a second source, and two sources agree for a long time before disagreeing unnoticed in the one
  * direction nobody checks.
  *
  * ## It renders; it never writes

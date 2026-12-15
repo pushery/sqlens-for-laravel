@@ -50,7 +50,7 @@ use PHPStan\Type\ObjectType;
  * One expression, one scope. A request value assigned to a property in a constructor and read in
  * another method is invisible here — that is not taint analysis, and this package does not do taint
  * analysis. The rule reads the absence of a visible origin as *undetermined with a named reason*
- * rather than as a pass, which is the only reading that does not quietly certify the case it cannot
+ * rather than as a pass, which is the only reading that does not certify the case it cannot
  * see.
  */
 final readonly class RequestOrigin

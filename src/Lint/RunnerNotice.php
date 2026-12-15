@@ -84,7 +84,7 @@ enum RunnerNotice: string implements RunNotice
      *
      * It is bookkeeping, not a defect: the project settled a debt and the file has not caught up.
      * Removing it belongs to a recording run; naming it here is what tells somebody the file is
-     * behind rather than letting the count quietly overstate what is owed.
+     * behind rather than letting the count overstate what is owed.
      */
     case DebtStaleEntry = 'LINT.DEBT.STALE_ENTRY';
 
@@ -185,7 +185,7 @@ enum RunnerNotice: string implements RunNotice
      *
      * Accepted rather than refused, and reported rather than silent — the third state, because the
      * two obvious answers are both wrong here. Refusing makes a project wait for a release of this
-     * package before it can name a rule its own installed binary emits. Accepting quietly hands
+     * package before it can name a rule its own installed binary emits. Accepting without a word hands
      * back the failure the refusal exists against, and a tool namespace is exactly where a typo is
      * likeliest: the ids are somebody else's and nothing here can spell-check them.
      */

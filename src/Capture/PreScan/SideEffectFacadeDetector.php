@@ -198,7 +198,7 @@ final readonly class SideEffectFacadeDetector implements PreScanDetector
      * Whether a written target is one this detector could accept — the predicate
      * the config validator asks before a run starts, so a typo in an
      * application's config is a named violation rather than an entry that
-     * quietly watches nothing.
+     * watches nothing.
      */
     public static function acceptsTarget(string $written): bool
     {

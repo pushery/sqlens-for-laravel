@@ -21,7 +21,7 @@ use Pushery\SQLens\Rules\RuleEvidenceEntry;
  * ## What the clause actually buys, and why saying it wrong would be worse than silence
  *
  * `ALGORITHM=INPLACE` does not make a copying operation online. **It makes the server refuse.** An
- * operation MySQL can only perform by copying fails with an error instead of quietly copying the
+ * operation MySQL can only perform by copying fails with an error instead of copying the
  * table, so the deploy stops before it locks anything rather than in the middle of it.
  *
  * A payload that presented the clause as a way to make the change cheap would leave somebody more

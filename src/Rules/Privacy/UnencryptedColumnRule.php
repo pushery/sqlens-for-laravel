@@ -11,6 +11,7 @@ use Pushery\SQLens\Findings\DowntimeClass;
 use Pushery\SQLens\Findings\UndeterminedReason;
 use Pushery\SQLens\Levels\Level;
 use Pushery\SQLens\Rules\AbstractCatalogRule;
+use Pushery\SQLens\Rules\DerivesSeverity;
 use Pushery\SQLens\Rules\RuleVerdict;
 use Pushery\SQLens\Rules\Security\SecurityRuleSet;
 use Pushery\SQLens\Rules\StabilityTier;
@@ -57,7 +58,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * named `undetermined`, because a run that stayed silent about them would be indistinguishable from
  * a run over an application that encrypts everything.
  */
-final class UnencryptedColumnRule extends AbstractCatalogRule implements DeclaresJudgedObjectTypes
+final class UnencryptedColumnRule extends AbstractCatalogRule implements DeclaresJudgedObjectTypes, DerivesSeverity
 {
     /**
      * Whether the missing-wiring answer has already been given in this run.

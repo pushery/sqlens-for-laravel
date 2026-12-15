@@ -36,7 +36,7 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
  *
  * A gate that visibly delays a deploy gets configured away in the first sprint, and a gate nobody
  * runs has helped nobody. So the budget is enforced by the runner rather than hoped for — and a
- * check the budget stopped is reported `undetermined`, never quietly dropped.
+ * check the budget stopped is reported `undetermined`, never dropped.
  */
 #[AsCommand(name: 'sqlens:predeploy')]
 final class PredeployCommand extends Command

@@ -96,7 +96,7 @@ final class CorpusMeasureCommand extends Command
 
             if ($connection === null) {
                 // Named and fatal, for the same reason a collection that will not load is: a
-                // measurement that quietly used the default connection would report a rate under
+                // measurement that used the default connection would report a rate under
                 // this collection's engine for SQL that engine never saw.
                 $this->components->error(OutputFormatter::escape(sprintf(
                     'The collection at `%s` targets `%s`, and no configured database connection uses that driver. '

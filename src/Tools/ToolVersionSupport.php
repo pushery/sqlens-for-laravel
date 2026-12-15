@@ -16,7 +16,7 @@ namespace Pushery\SQLens\Tools;
  *
  * Neither is a pass. A tool whose version is unknown is a tool whose output format is
  * unknown, and parsing an unknown format is how a finding lands on the wrong line, or
- * quietly stops landing at all.
+ * stops landing at all.
  */
 enum ToolVersionSupport
 {

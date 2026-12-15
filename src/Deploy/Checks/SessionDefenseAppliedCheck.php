@@ -34,7 +34,7 @@ use Throwable;
  * The session issues `SET statement_timeout` and `SET lock_timeout` before it reads anything, and
  * every promise this gate makes about not harming a production database rests on those holding. Under
  * PgBouncer in TRANSACTION pooling mode, session state does not reliably survive the end of a
- * transaction — the `SET` is accepted, returns no error, and quietly stops applying.
+ * transaction — the `SET` is accepted, returns no error, and stops applying.
  *
  * Nothing about that is visible from the setting side. The command would print the values it asked
  * for, a reader would believe the run was bounded, and a statement that hung would hang for as long

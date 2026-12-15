@@ -45,7 +45,7 @@ final readonly class PgsqlCatalogPrivileges implements CatalogPrivileges
                     AND pg_catalog.has_table_privilege('pg_catalog.pg_type', 'SELECT') AS ok",
                 'the reading role cannot read pg_constraint or pg_type, so nothing can be concluded about foreign keys, checks, domains or enums',
             ),
-            // Statistics are the input to every rule that reasons about table size. A rule that quietly
+            // Statistics are the input to every rule that reasons about table size. A rule that
             // assumed "small" would recommend a lock on a table with a hundred million rows.
             //
             // The probe reads `pg_stat_all_tables`, because that is what the size and estimate readers

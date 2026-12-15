@@ -53,7 +53,10 @@ final readonly class PrivilegeProbe
 
         foreach ($this->privileges->areas($schemas) as $area) {
             try {
-                $rows = $reader->select($area->sql, $area->bindings);
+                // Under a savepoint of its own: the probe runs inside the reading's transaction, and
+                // PostgreSQL aborts that transaction at its first error, so a probe that failed without
+                // one took every statement of the reading after it down with 25P02.
+                $rows = $reader->transaction(static fn (): array => $reader->select($area->sql, $area->bindings));
             } catch (Throwable $error) {
                 // The probe failing is itself a gap, not an outage: the reading may still work, and
                 // what is lost is only the ability to say in advance that it would not.

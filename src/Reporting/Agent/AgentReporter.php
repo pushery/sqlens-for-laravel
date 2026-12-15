@@ -333,7 +333,7 @@ final readonly class AgentReporter implements Reporter
      * Delegated to {@see UndeterminedSection}, which owns the explicit zero, the named reason per
      * entry and the next action per family. It is its own class because it is the section this
      * whole format exists to make unmissable, and a section rendered inline beside four others is
-     * one a later edit can quietly shorten.
+     * one a later edit can shorten unnoticed.
      *
      * @param  list<array{0: Finding, 1: GateDecision}>  $decided
      * @return list<string>

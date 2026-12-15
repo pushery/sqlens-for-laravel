@@ -85,7 +85,7 @@ final readonly class PgsqlCatalogReader implements CatalogReader, ReadsKeyCounte
      *
      * A decision, not an oversight: v1 has no rule that reasons about a foreign table, and mapping
      * one would mean carrying a `postgres_fdw` setup through every fixture for a branch nothing
-     * reads. It is a named skip so a schema that has one is told about it, rather than quietly
+     * reads. It is a named skip so a schema that has one is told about it, rather than
      * returning a snapshot that is short one object.
      */
     private const string FOREIGN_TABLE_SKIP_REASON = 'foreign table not read in v1';
@@ -180,12 +180,15 @@ final readonly class PgsqlCatalogReader implements CatalogReader, ReadsKeyCounte
             $skips = new PrivilegeProbe($this->privileges)->run($reader, $schemas);
 
             if ($request->schemas === []) {
-                $skips = [...$skips, ...$this->schemasTheUserEntryLeftOut($reader, $schemas)];
+                // Read into a variable first: a failing reading appends its skip to $skips, and a
+                // spread of $skips written in the same expression would take the list from before.
+                $leftOut = $this->guarded(SchemaObjectType::Schema, 'the schemas outside the default scope', $reader, fn (): array => $this->schemasTheUserEntryLeftOut($reader, $schemas), $skips);
+                $skips = [...$skips, ...$leftOut];
             }
             /** @var array<string, true> $excludedRelations */
             $excludedRelations = [];
 
-            foreach ($this->relations($reader, $schemas) as $row) {
+            foreach ($this->guarded(SchemaObjectType::Table, 'tables', $reader, fn (): array => $this->relations($reader, $schemas), $skips) as $row) {
                 $kind = $this->str($row, 'relkind');
                 $qualified = $this->canonicalizer->qualified($this->str($row, 'schema'), $this->str($row, 'name'));
 
@@ -252,22 +255,11 @@ final readonly class PgsqlCatalogReader implements CatalogReader, ReadsKeyCounte
                     continue;
                 }
 
-                // A battery that fails becomes a named skip and the reading continues; the shared
-                // helper is what keeps the two drivers from drifting apart on that.
-                //
-                // Under a savepoint of its own, because the whole reading is one transaction and PostgreSQL
-                // aborts a transaction at its first error: every statement after it fails with 25P02 until
-                // the block ends. Without it, a column battery the role may not run took the index and
-                // constraint batteries with it, each named for the abort instead of read. The nested
-                // transaction is Laravel's savepoint, rolled back before the error reaches the helper.
+                // A battery that fails becomes a named skip and the reading continues, under a savepoint
+                // of its own, as guarded() says: without it, a column battery the role may not run took
+                // the index and constraint batteries with it, each named for the abort instead of read.
                 /** @var list<SchemaObject> $read */
-                $read = DatabaseErrorTranslator::attempt(
-                    /** @return list<SchemaObject> */
-                    static fn (): array => $reader->transaction(static fn (): array => $query($reader, $schemas)),
-                    $type,
-                    $type->value.'s',
-                    $skips,
-                );
+                $read = $this->guarded($type, $type->value.'s', $reader, static fn (): array => $query($reader, $schemas), $skips);
 
                 foreach ($read as $object) {
                     // A column of an excluded table is excluded WITH it, and silently: the one skip
@@ -282,31 +274,44 @@ final readonly class PgsqlCatalogReader implements CatalogReader, ReadsKeyCounte
             }
 
             if ($request->wants(SchemaObjectType::Type)) {
-                foreach ($this->types($reader, $schemas, $extensions, $skips) as $object) {
+                $read = $this->guarded(SchemaObjectType::Type, 'types', $reader, function () use ($reader, $schemas, $extensions, &$skips): array {
+                    return $this->types($reader, $schemas, $extensions, $skips);
+                }, $skips);
+
+                foreach ($read as $object) {
                     $objects[] = $object;
                 }
             }
 
             if ($request->wants(SchemaObjectType::Collation)) {
-                foreach ($this->collations($reader) as $object) {
+                foreach ($this->guarded(SchemaObjectType::Collation, 'collations', $reader, fn (): array => $this->collations($reader), $skips) as $object) {
                     $objects[] = $object;
                 }
             }
 
             if ($request->wants(SchemaObjectType::Routine)) {
-                foreach ($this->routines($reader, $schemas, $extensions, $skips) as $object) {
+                $read = $this->guarded(SchemaObjectType::Routine, 'routines', $reader, function () use ($reader, $schemas, $extensions, &$skips): array {
+                    return $this->routines($reader, $schemas, $extensions, $skips);
+                }, $skips);
+
+                foreach ($read as $object) {
                     $objects[] = $object;
                 }
             }
 
             if ($request->wants(SchemaObjectType::Trigger)) {
-                foreach ($this->triggers($reader, $schemas) as $object) {
+                foreach ($this->guarded(SchemaObjectType::Trigger, 'triggers', $reader, fn (): array => $this->triggers($reader, $schemas), $skips) as $object) {
                     $objects[] = $object;
                 }
             }
 
-            // The last query, while the transaction is still open: the partition tree the fold below needs.
-            return [$context, $objects, $skips, $request->reportPartitionsIndividually ? null : $this->partitionParents($reader, $schemas)];
+            // The last query, while the transaction is still open: the partition tree the fold below
+            // needs. Without it the partitions stay apart, and the skip says why.
+            $partitionParents = $request->reportPartitionsIndividually
+                ? null
+                : $this->guarded(SchemaObjectType::Table, 'the partitions of partitioned tables', $reader, fn (): array => [$this->partitionParents($reader, $schemas)], $skips)[0] ?? [];
+
+            return [$context, $objects, $skips, $partitionParents];
         });
 
         [$context, $objects, $skips, $partitionParents] = $reading;
@@ -345,6 +350,35 @@ final readonly class PgsqlCatalogReader implements CatalogReader, ReadsKeyCounte
         }
 
         return new CatalogSnapshot($context, $objects, $skips);
+    }
+
+    /**
+     * One reading of the catalog under a savepoint of its own, with its error named as a skip: the
+     * reader's own time budget as BudgetExceeded, any other error as the translator classifies it.
+     *
+     * The whole reading is one transaction, and PostgreSQL aborts a transaction at its first error:
+     * every statement after it fails with 25P02 until the block ends. The nested transaction is
+     * Laravel's savepoint, rolled back before the error reaches the translator, so every reading
+     * after this one still runs.
+     *
+     * The type and the reference come first, in the order {@see CatalogSkip::for()} takes them: they
+     * name the skip this reading records when it fails, not an object it constructs.
+     *
+     * @template T
+     *
+     * @param  callable(): list<T>  $read
+     * @param  list<CatalogSkip>  $skips
+     * @return list<T>
+     */
+    private function guarded(SchemaObjectType $type, string $reference, Connection $reader, callable $read, array &$skips): array
+    {
+        return DatabaseErrorTranslator::attemptBounded(
+            static fn (): array => $reader->transaction(static fn (): array => $read()),
+            $type,
+            $reference,
+            $this->session,
+            $skips,
+        );
     }
 
     /**
@@ -399,7 +433,7 @@ final readonly class PgsqlCatalogReader implements CatalogReader, ReadsKeyCounte
      * `search_path`, resolved rather than assumed to be `public`, and read from what the session
      * recorded before it pinned its own path to `pg_catalog` ({@see ApplicationSearchPath}).
      *
-     * That assumption is the one that makes an audit quietly miss a project's own tables — a
+     * That assumption is the one that makes an audit miss a project's own tables — a
      * multi-tenant or module-per-schema application keeps almost nothing in `public`.
      *
      * @return list<string>

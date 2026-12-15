@@ -47,7 +47,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * ## What it cannot see
  *
  * A column typed as a DOMAIN over `json` reads as the domain's name in the catalog, not as `json`,
- * so this rule does not report it. Naming what it misses is the honest form: a rule that quietly
+ * so this rule does not report it. Naming what it misses is the honest form: a rule that
  * covered part of its subject would leave a reader believing the whole of it was checked.
  */
 final class JsonNotJsonbRule extends AbstractCatalogRule implements DeclaresJudgedObjectTypes

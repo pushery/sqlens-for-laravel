@@ -44,7 +44,7 @@ use Throwable;
  * dropped: "an index is invalid and something is still building it" is a real state somebody may
  * want to look at again in a minute, and silence would end that conversation.
  *
- * ## Why the downgrade cannot quietly become a pass
+ * ## Why the downgrade cannot become a pass
  *
  * Three things stop the check from answering: a running build, activity views that cannot be read,
  * and a catalog that cannot be read. All three are `undetermined` with their own reason, and none

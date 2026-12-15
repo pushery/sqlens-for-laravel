@@ -118,7 +118,8 @@ final class RoutineDefinerUnsafePathRule extends AbstractRoutineRule
      * The schemas in this routine's path somebody other than its owner may create in.
      *
      * Read from the subject, never re-derived: it is stamped once in SecuritySubjects from the grant
-     * reading, so this rule and any later one see the same answer.
+     * reading, so this rule and any later one see the same answer. The names are separated by NUL,
+     * which no PostgreSQL name can hold, so a name with a comma in it arrives whole.
      *
      * @return list<string>
      */
@@ -126,7 +127,7 @@ final class RoutineDefinerUnsafePathRule extends AbstractRoutineRule
     {
         $stamped = $object->getString('path_schemas_others_may_create_in') ?? '';
 
-        return array_values(array_filter(explode(',', $stamped), static fn (string $s): bool => $s !== ''));
+        return array_values(array_filter(explode("\0", $stamped), static fn (string $s): bool => $s !== ''));
     }
 
     /**

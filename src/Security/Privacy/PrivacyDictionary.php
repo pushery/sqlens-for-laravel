@@ -103,7 +103,7 @@ final class PrivacyDictionary
 
         // Refused rather than read optimistically, on the same terms the money dictionary states: a
         // shape this build does not implement, parsed as if it did, produces a dictionary that is
-        // quietly wrong — and a wrong heuristic is worse than none, because it is believed.
+        // wrong without a sign of it — and a wrong heuristic is worse than none, because it is believed.
         if ($version !== self::SCHEMA_VERSION) {
             throw new UnreadablePrivacyDictionary($path, sprintf(
                 'schema_version %s is not the %d this build implements',

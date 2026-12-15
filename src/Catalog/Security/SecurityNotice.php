@@ -80,7 +80,7 @@ enum SecurityNotice: string implements RunNotice
      *
      * Explicit rather than computed, and total by test: a test asserts that every reference the two
      * security readers actually pass is a key here, so a reader that starts
-     * reading a new catalog cannot quietly report under the fallback.
+     * reading a new catalog cannot report under the fallback unnoticed.
      *
      * @var array<string, string>
      */

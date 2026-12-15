@@ -41,7 +41,7 @@ use Throwable;
  *
  * A project with no migrations, a connection the lint half cannot reach, a role without the
  * privileges — each makes one sub-run impossible, and each is ordinary rather than exceptional. A
- * run that quietly returned the other half would report fewer findings and look like a cleaner
+ * run that returned the other half would report fewer findings and look like a cleaner
  * database. So a sub-run that cannot happen contributes a named `undetermined` finding, and the
  * aggregate says which half is missing.
  *

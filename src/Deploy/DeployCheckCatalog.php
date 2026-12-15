@@ -474,9 +474,6 @@ final readonly class DeployCheckCatalog
             'DEPLOY.PREFLIGHT.FREEZE_HORIZON',
             self::deploy(),
             [
-                'the thresholds come from the cluster, and a per-table reloptions override is not '
-                .'read — a table carrying its own autovacuum_freeze_max_age is judged against the '
-                .'wider setting, which over-reports rather than staying silent',
                 'the severity rises with how close the nearer of the two clocks is, and with '
                 .'whether a worker is already running, so the catalog names none',
                 'an anti-wraparound autovacuum that has not started yet MAY not start during this '

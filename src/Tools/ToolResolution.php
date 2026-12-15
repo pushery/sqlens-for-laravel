@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Pushery\SQLens\Tools;
 
 /**
- * How the locator resolved an external tool — and, crucially, why it is absent when
+ * How the locator resolved an external tool, and why it is absent when
  * it is. "No silent green" reaches the tool layer: a tool that could not be found is
  * never an anonymous skip; it points at one of these named states.
  *
@@ -28,8 +28,8 @@ enum ToolResolution: string
      * The configuration named a path and that path is not a runnable binary.
      *
      * Its own case rather than a fall-through to `$PATH`, and that distinction is the whole
-     * point of pinning: a project that names a path has said which binary it wants. Quietly
-     * running a different one because the named one did not answer is the exact shape of
+     * point of pinning: a project that names a path has said which binary it wants.
+     * Running a different one because the named one did not answer is the exact shape of
      * "it behaves differently on my machine" — the configuration would look honored while
      * the result came from somewhere else entirely.
      */

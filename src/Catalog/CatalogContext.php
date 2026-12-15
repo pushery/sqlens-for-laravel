@@ -65,7 +65,7 @@ final readonly class CatalogContext
      *
      * The driver and the version are required, and an empty driver is refused rather than stored:
      * a snapshot that cannot say which engine it describes is one no rule can safely judge, and the
-     * failure would surface much later as a rule quietly not firing.
+     * failure would surface much later as a rule that does not fire and says nothing.
      */
     public static function of(
         string $driver,

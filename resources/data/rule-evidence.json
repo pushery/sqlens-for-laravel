@@ -1233,7 +1233,7 @@
                 "type": "doc",
                 "url": "https://www.postgresql.org/docs/18/sql-createtable.html",
                 "applies_to": "PostgreSQL 18",
-                "note": "Where `autovacuum_enabled` lives — a per-table storage parameter in `pg_class.reloptions`, absent on a table that runs under the cluster's setting. The same page carries the per-table thresholds this rule deliberately does not read: a threshold set so high it never fires is the same state written more quietly, and a separate question."
+                "note": "Where `autovacuum_enabled` lives — a per-table storage parameter in `pg_class.reloptions`, absent on a table that runs under the cluster's setting. The same page carries the per-table thresholds this rule deliberately does not read: a threshold set so high it never fires is the same state, only harder to see, and a separate question."
             }
         ],
         "PG.L7.AUTOVACUUM_OFF": [
@@ -2174,6 +2174,20 @@
                 "url": "https://www.postgresql.org/support/security/CVE-2018-1058/",
                 "applies_to": "PostgreSQL 18 (the advisory predates it; the mechanism is unchanged)",
                 "note": "The project's own advisory on an uncontrolled search_path element. It is cited here for the half the sibling rule does not cover: the hazard is not the absence of a path but the presence of a WRITABLE schema in whatever path resolves, which a pinned path can carry just as well as an inherited one."
+            }
+        ],
+        "SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION": [
+            {
+                "type": "doc",
+                "url": "https://www.postgresql.org/docs/18/sql-createfunction.html",
+                "applies_to": "PostgreSQL 18",
+                "note": "The section on writing SECURITY DEFINER functions safely singles out the temporary-table schema: it is searched first by default and is normally writable by anyone, and the page's remedy is to write pg_temp as the last entry in search_path."
+            },
+            {
+                "type": "doc",
+                "url": "https://www.postgresql.org/docs/18/runtime-config-client.html",
+                "applies_to": "PostgreSQL 18",
+                "note": "The search_path entry states that the session's temporary schema is searched first when the path does not list it as pg_temp, and that it is searched only for relation and data type names, never for functions or operators."
             }
         ],
         "SEC.PRIV.RUNTIME_DDL": [

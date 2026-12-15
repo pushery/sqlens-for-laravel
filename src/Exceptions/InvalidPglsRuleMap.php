@@ -12,7 +12,7 @@ use LogicException;
  * A packaging error inside SQLens, never a user misconfiguration: the artifact ships with the
  * package and no application edits it. It fails by name at load rather than degrading, because
  * this map is what lets the package say which checks an absent binary costs you — and a map that
- * quietly lost entries would report a smaller loss than the real one, which is the direction that
+ * lost entries would report a smaller loss than the real one, which is the direction that
  * makes the package look better and the user worse off.
  */
 final class InvalidPglsRuleMap extends LogicException

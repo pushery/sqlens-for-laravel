@@ -25,7 +25,7 @@ use Pushery\SQLens\ProjectPath;
  * ## The order the sources are asked in
  *
  * A project's explicit `sqlens.migration_paths` wins outright when it is set — somebody naming the
- * paths means those and not others, and quietly appending to their list would make the setting
+ * paths means those and not others, and appending to their list would make the setting
  * advisory.
  *
  * Otherwise the framework's own answer: `databasePath('migrations')` plus every path a package

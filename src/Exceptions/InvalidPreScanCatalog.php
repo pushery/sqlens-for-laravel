@@ -11,7 +11,7 @@ use LogicException;
  *
  * This is a packaging error inside SQLens, never a user misconfiguration: the
  * artifact ships with the package and no application edits it. It exists so a
- * broken or half-migrated catalog fails by name at load — a catalog that quietly
+ * broken or half-migrated catalog fails by name at load — a catalog that
  * lost half its entries would leave the pre-scan silently blind on exactly the
  * surfaces it was written to watch, which is the worst possible failure mode for
  * a "no silent green" tool.

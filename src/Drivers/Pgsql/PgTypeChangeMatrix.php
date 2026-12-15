@@ -23,7 +23,7 @@ use Pushery\SQLens\Exceptions\InvalidRuleEvidence;
  * column its type, {@see classifyFrom()} reads the pair.
  *
  * A malformed matrix is an error, not an empty result — read leniently, a typo would
- * turn every rewrite into an "unknown" and quietly weaken the rule. It reuses
+ * turn every rewrite into an "unknown" and weaken the rule without an error. It reuses
  * {@see InvalidRuleEvidence} for its failure type: the two bundled data files share the
  * same "a shipped data artifact could not be read as written" contract.
  */

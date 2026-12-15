@@ -11,7 +11,7 @@ use Pushery\SQLens\Catalog\RuleRegistryExport;
  *
  * An honesty instrument. Coverage honesty is a stated goal of this package rather than a side
  * effect, and a comparison table that only lists the wins is the ordinary way that goal is
- * quietly abandoned — nobody writes down the gaps, so nobody sees them, and the omission never
+ * abandoned unnoticed — nobody writes down the gaps, so nobody sees them, and the omission never
  * looks like a decision.
  *
  * GENERATED, never maintained. A hand-written list drifts the moment the map changes, and a

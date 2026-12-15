@@ -172,7 +172,7 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
 
         // The operator's own figure, and only where the instance had nothing to say. A configured
         // number never overrides a measured one: a reading from the server is evidence, and a value
-        // in a config file is a claim somebody typed once — quietly preferring the claim would be
+        // in a config file is a claim somebody typed once — preferring the claim would be
         // the tool choosing the weaker source.
         $declared = $freeBytes === null && $this->declaredFreeBytes !== null && $this->declaredFreeBytes > 0;
 

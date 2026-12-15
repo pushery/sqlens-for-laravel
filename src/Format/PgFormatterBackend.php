@@ -10,7 +10,7 @@ namespace Pushery\SQLens\Format;
  * ## PostgreSQL only, and it says so rather than trying
  *
  * pgFormatter is written for PostgreSQL's grammar. Pointed at MySQL it produces output that looks
- * formatted and quietly mangles backtick-quoted identifiers, which is worse than refusing — a
+ * formatted and mangles backtick-quoted identifiers, which is worse than refusing — a
  * formatter that damages a statement while appearing to work is the failure this whole suite is
  * built to avoid. So `supports()` answers false for MySQL and the registry never reaches it.
  *
