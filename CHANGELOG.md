@@ -2,6 +2,12 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.41.1] - 2026-12-18
+
+### 📚 Documentation
+
+- **The picture on the start page keeps `sqlens:lint` in its text.** The documentation site read `:lint` as markup and dropped it from the text of the picture, so a screen reader announced `php artisan sqlens`.
+
 ## [0.41.0] - 2026-12-15
 
 ### ✨ Added
@@ -1979,7 +1985,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.0...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.1...HEAD
+[0.41.1]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.38.0...v0.39.0
