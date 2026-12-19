@@ -2,6 +2,14 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.41.2] - 2026-12-19
+
+### 🐛 Fixed
+
+- **`DEPLOY.PREFLIGHT.FREEZE_HORIZON` reads a partitioned table through its partitions.** A partitioned table has no storage, so its `relfrozenxid` and `relminmxid` are 0, and PostgreSQL answers 2,147,483,647 for the age of either. The check read that number at the parent, so every deploy whose migration locked a partitioned table failed, however young its partitions were. It now reads each partition at the bottom of the tree against that partition's own threshold, and a finding names the partition near its horizon together with the table the deploy locks. A freeze field of 0 no longer reads as an age anywhere in the check.
+
+  **Upgrade:** nothing to do. A deploy this check held at a partitioned table passes unless one of its partitions is near its horizon.
+
 ## [0.41.1] - 2026-12-18
 
 ### 📚 Documentation
@@ -1985,7 +1993,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.1...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.2...HEAD
+[0.41.2]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.39.0...v0.40.0

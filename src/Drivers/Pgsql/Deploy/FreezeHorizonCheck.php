@@ -235,48 +235,69 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
     /**
      * Both clocks for the tables this run will lock, against the thresholds the SERVER carries.
      *
+     * A partitioned table is read through its partitions. It has no storage, so its `relfrozenxid` and
+     * `relminmxid` are 0, and for an id of 0 both `age()` and `mxid_age()` answer 2147483647:
+     * read at the parent, a partitioned table would stand past every threshold however
+     * young its partitions are. A lock on the parent reaches each partition, and a vacuum runs on a
+     * partition, so each partition at the bottom of the tree is a row of its own, held against its own
+     * threshold and named with the table the run locks.
+     *
      * @param  list<string>  $targets
      * @return list<object>
      */
-    #[RawSql(reason: 'reads pg_class and current_setting for both freeze clocks; an age and a cluster threshold are server facts with no model equivalent')]
+    #[RawSql(reason: 'reads pg_class, the leaves of pg_partition_tree and current_setting for both freeze clocks; an age and a cluster threshold are server facts with no model equivalent')]
     private function ages(PreflightContext $context, array $targets): array
     {
         $placeholders = implode(', ', array_fill(0, count($targets), '?'));
 
         $rows = $context->session->read(static fn (Connection $db): array => $db->select(
             'select n.nspname || \'.\' || c.relname as relation,'
-            .' age(c.relfrozenxid) as xid_age,'
+            .' t.relation as locked_table,'
+            // A freeze field of 0 belongs to a relation without storage and is no age: `age()` and
+            // `mxid_age()` answer 2147483647 for it, which reads as past every threshold.
+            .' case when c.relfrozenxid = \'0\'::xid then null else age(c.relfrozenxid) end as xid_age,'
             // `mxid_age` rather than `age` on relminmxid: multixact ids live in their own counter,
             // and `age()` would measure them against the transaction one. The two are unrelated
             // numbers that both look like plausible ages.
-            .' mxid_age(c.relminmxid) as mxid_age,'
+            .' case when c.relminmxid = \'0\'::xid then null else mxid_age(c.relminmxid) end as mxid_age,'
             .' '.FreezeThreshold::effective('c', FreezeThreshold::TRANSACTIONS).' as xid_threshold,'
             .' '.FreezeThreshold::effective('c', FreezeThreshold::MULTIXACTS).' as mxid_threshold'
-            .' from pg_class c'
-            .' join pg_namespace n on n.oid = c.relnamespace'
-            // Ordinary tables, partitioned parents and materialized views. A partitioned PARENT has
-            // no storage and therefore no horizon of its own, and it is kept in deliberately: the
-            // row comes back with a zero age rather than missing, which is the answer, while
-            // dropping it here would make "not near the horizon" and "not examined" identical.
-            .' where c.relkind in (\'r\', \'m\', \'p\')'
+            .' from (select p.oid, p.relkind, pn.nspname || \'.\' || p.relname as relation'
+            .' from pg_class p'
+            .' join pg_namespace pn on pn.oid = p.relnamespace'
+            // Ordinary tables, partitioned tables and materialized views, as the run names them.
+            .' where p.relkind in (\'r\', \'m\', \'p\')'
             // A target keeps the qualification its migration wrote, and `Schema::table('orders', …)`
             // writes none. The bare arm asks the server whether an unqualified reference would find
             // the table, which is `search_path` resolved by the server itself. A qualified target
             // never equals a bare `relname` and a bare one never equals the composed name, so every
             // target is offered to both comparisons.
-            .' and (n.nspname || \'.\' || c.relname in ('.$placeholders.')'
-            .' or (c.relname in ('.$placeholders.') and '.ApplicationSearchPath::visible('c').'))'
-            .' order by relation',
+            .' and (pn.nspname || \'.\' || p.relname in ('.$placeholders.')'
+            .' or (p.relname in ('.$placeholders.') and '.ApplicationSearchPath::visible('p').'))) t'
+            // The table itself, or for a partitioned one the partitions at the bottom of its tree,
+            // which its lock reaches. A partitioned table in the middle of the tree has no storage.
+            .' cross join lateral (select t.oid as relid where t.relkind <> \'p\''
+            .' union all'
+            .' select tree.relid::oid from pg_catalog.pg_partition_tree(t.oid) tree'
+            .' where t.relkind = \'p\' and tree.isleaf) leaf'
+            .' join pg_class c on c.oid = leaf.relid'
+            .' join pg_namespace n on n.oid = c.relnamespace'
+            // A foreign table can be a partition, and it has no freeze clock either.
+            .' where c.relkind in (\'r\', \'m\')'
+            .' order by relation, locked_table',
             [...$targets, ...$targets],
         ));
 
         $objects = [];
 
         foreach ($rows as $row) {
-            $objects[] = (object) $row;
+            $object = (object) $row;
+
+            // A partition the run locks by its own name and through its parent is one table to vacuum.
+            $objects[$this->text($object, 'relation')] ??= $object;
         }
 
-        return $objects;
+        return array_values($objects);
     }
 
     /**
@@ -354,6 +375,7 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
     private function findingFor(PreflightContext $context, object $row, array $running, bool $rewrites): ?Finding
     {
         $relation = $this->text($row, 'relation');
+        $lockedTable = $this->text($row, 'locked_table');
         $xidAge = $this->number($row, 'xid_age') ?? 0;
         $mxidAge = $this->number($row, 'mxid_age') ?? 0;
         $xidThreshold = $this->number($row, 'xid_threshold') ?? 0;
@@ -374,7 +396,7 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
         return Finding::fail(
             ruleId: self::ID,
             messagePrefix: DeployNotice::MESSAGE_PREFIX,
-            message: $this->message($relation, $onMultixact, $xidAge, $mxidAge, $xidThreshold, $mxidThreshold, $ratio, $vacuum, $rewrites),
+            message: $this->message($relation, $lockedTable, $onMultixact, $xidAge, $mxidAge, $xidThreshold, $mxidThreshold, $ratio, $vacuum, $rewrites),
             location: Location::inCatalog($context->driver, $context->connection, $relation, SchemaObjectType::Table),
             category: Category::Safety,
             level: Level::Capturable,
@@ -393,6 +415,7 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
     /** The sentence a reader acts on — what is close, on which clock, and what to do about it. */
     private function message(
         string $relation,
+        string $lockedTable,
         bool $onMultixact,
         int $xidAge,
         int $mxidAge,
@@ -422,14 +445,27 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
         $state = $this->state($ratio, $vacuum);
         $rewriteNote = $rewrites ? $this->rewriteNote() : '';
 
+        // A partition is reached through the partitioned table the run locks, the name its migration wrote.
+        $subject = $lockedTable === '' || $lockedTable === $relation
+            ? sprintf(
+                'The deploy locks `%s` in a mode that the SHARE UPDATE EXCLUSIVE of a vacuum conflicts '
+                .'with, and that table is near its freeze horizon.',
+                $relation,
+            )
+            : sprintf(
+                'The deploy locks `%s`, and with it its partition `%s`, in a mode that the SHARE UPDATE '
+                .'EXCLUSIVE of a vacuum conflicts with, and that partition is near its freeze horizon.',
+                $lockedTable,
+                $relation,
+            );
+
         return sprintf(
-            'The deploy locks `%s` in a mode that the SHARE UPDATE EXCLUSIVE of a vacuum conflicts '
-            .'with, and that table is near its freeze horizon. %s %s An ordinary autovacuum yields '
+            '%s %s %s An ordinary autovacuum yields '
             .'to a conflicting lock request; one running to prevent wraparound does NOT — it holds '
             .'its lock to the end, and the statement waits behind it, looking from the outside like '
             .'a lock nobody holds.%s The threshold is the lower of the table\'s own setting and the '
             .'cluster\'s, the one autovacuum goes by.',
-            $relation,
+            $subject,
             $clock,
             $state,
             $rewriteNote,
