@@ -21,11 +21,13 @@ use Pushery\SQLens\Drivers\Pgsql\Canonical\PgsqlCanonicalization;
  * - Rows arrive as `COPY … FROM stdin;`, followed by tab-separated lines up to one holding `\.`.
  *
  * Both are read here the way psql reads them, for a template that holds structure and no rows. A
- * meta-command is a client directive, and the splitter leaves it out. A `COPY … FROM stdin` block is
- * left out whole, command, rows and terminator: the only rows the file carries are the migrations
- * table's, and the shadow runner calls each migration directly, so no run ever reads them. Everything
- * else is returned in file order, one statement each, split by the same splitter the canonicalization
- * uses, so a semicolon inside a literal or a dollar-quoted body never ends a statement.
+ * meta-command is a client directive, and the splitter leaves it out. It does the same with the
+ * comment `pg_dump` ends each run with, because one sent on its own is an empty query, and PDO raises
+ * an error for that. A `COPY … FROM stdin` block is left out whole, command, rows and terminator: the
+ * only rows the file carries are the migrations table's, and the shadow runner calls each migration
+ * directly, so no run ever reads them. Everything else is returned in file order, one statement each,
+ * split by the same splitter the canonicalization uses, so a semicolon inside a literal or a
+ * dollar-quoted body never ends a statement.
  */
 final readonly class PgsqlSchemaDump
 {
@@ -50,16 +52,7 @@ final readonly class PgsqlSchemaDump
 
         $statements = $this->splitter->split($structure, new PgsqlCanonicalization);
 
-        if ($statements instanceof CanonicalizationFailure) {
-            return null;
-        }
-
-        // A part that is nothing but comments is left out. `pg_dump` ends each run with one, and a
-        // server handed it on its own answers with an error rather than with nothing.
-        return array_values(array_filter(
-            $statements,
-            static fn (string $statement): bool => trim((string) preg_replace('/--[^\n]*|\/\*.*?\*\//s', '', $statement)) !== '',
-        ));
+        return $statements instanceof CanonicalizationFailure ? null : $statements;
     }
 
     /**

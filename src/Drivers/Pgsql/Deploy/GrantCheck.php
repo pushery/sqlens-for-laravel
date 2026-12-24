@@ -17,6 +17,7 @@ use Pushery\SQLens\Deploy\PreflightContext;
 use Pushery\SQLens\Deploy\PrivilegeClass;
 use Pushery\SQLens\Deploy\PrivilegeRequirement;
 use Pushery\SQLens\Deploy\RequiredPrivileges;
+use Pushery\SQLens\Deploy\TruncateReach;
 use Pushery\SQLens\Drivers\Pgsql\Catalog\ApplicationSearchPath;
 use Pushery\SQLens\Findings\CredentialRedactor;
 use Pushery\SQLens\Findings\DowntimeClass;
@@ -56,6 +57,19 @@ use Throwable;
  * `has_table_privilege` about it raises. So existence is established first, and an absent object is
  * judged at the SCHEMA instead — which is the right question anyway: creating a table needs `CREATE`
  * on the schema, not anything on a table that is not there.
+ *
+ * ## A statement that may replace an object asks two questions
+ *
+ * `CREATE OR REPLACE` needs `CREATE` on the schema and, where a routine or a view of that name is there, its
+ * ownership as well. Which one it replaces is a question about the schema the new one lands in: one of the
+ * same name further down the search path stays as it is.
+ *
+ * ## The server says which object a name means
+ *
+ * A migration writes `orders`, `"Orders"` or `touch_updated_at(mood)`, and the server looks each part up
+ * on the search path of the connection. The sealed session runs on a pinned path, so the name is resolved
+ * once on the path the reading connection was opened with, and the object is asked about by its oid from
+ * then on. That is what the migration means where both connections have the same path.
  */
 final readonly class GrantCheck implements PreflightCheck
 {
@@ -87,7 +101,7 @@ final readonly class GrantCheck implements PreflightCheck
             return CheckResult::pass(self::ID);
         }
 
-        $requirements = RequiredPrivileges::forPending($context->pending, new PgsqlTargetlessPrivileges);
+        $requirements = RequiredPrivileges::forPending($context->pending, new PgsqlTargetlessPrivileges, new PgsqlFurtherPrivileges);
 
         if ($requirements === []) {
             return CheckResult::pass(self::ID);
@@ -148,7 +162,11 @@ final readonly class GrantCheck implements PreflightCheck
             }
 
             if ($answer['allowed'] === false) {
-                $findings[] = $this->finding($context, $role, $requirement, $requirement->class, $answer);
+                $finding = $this->finding($context, $role, $requirement, $requirement->class, $answer);
+
+                // Two requirements can come down to one missing right: a table a migration creates and
+                // an index it then builds on it both land in one schema. That is one sentence to act on.
+                $findings[$finding->message] = $finding;
             }
         }
 
@@ -157,7 +175,7 @@ final readonly class GrantCheck implements PreflightCheck
         // waived where a missing privilege must not be. What stayed unanswered is reported once
         // the missing privilege is granted.
         if ($findings !== []) {
-            return CheckResult::fail(self::ID, $findings);
+            return CheckResult::fail(self::ID, array_values($findings));
         }
 
         return $unanswered === []
@@ -178,9 +196,9 @@ final readonly class GrantCheck implements PreflightCheck
      *
      * It is the same SHAPE and a different question, and keeping them apart is what makes the
      * report actionable. `CREATE` **inside** a schema is a GRANT — `has_schema_privilege(…,
-     * 'CREATE')`, which the arm above asks. `ALTER` or `DROP` **of** the schema is OWNERSHIP, which
-     * no grant produces. Reported the wrong way round, a reader is sent to hand out a privilege that
-     * would change nothing.
+     * 'CREATE')`, which {@see self::mayCreateInSchema()} asks. `ALTER` or `DROP` **of** the schema is
+     * OWNERSHIP, which no grant produces. Reported the wrong way round, a reader is sent to hand out a
+     * privilege that would change nothing.
      *
      * ## What it does not cover, said out loud
      *
@@ -193,7 +211,9 @@ final readonly class GrantCheck implements PreflightCheck
     private function ownsSchema(PreflightContext $context, string $role, string $schema): bool
     {
         $row = $context->session->read(static fn (Connection $db): array => $db->select(
-            'select pg_catalog.pg_has_role(?, n.nspowner, \'USAGE\') as allowed from pg_namespace n where n.nspname = ?',
+            // Split as the server splits an identifier, so a name that needs its quotes is found.
+            'select pg_catalog.pg_has_role(?, n.nspowner, \'USAGE\') as allowed from pg_namespace n'
+                .' where n.nspname = (pg_catalog.parse_ident(?))[1]',
             [$role, $schema],
         ))[0] ?? null;
 
@@ -213,55 +233,126 @@ final readonly class GrantCheck implements PreflightCheck
     }
 
     /**
-     * Whether the role owns the named routine, or is a member of the role that does.
+     * Whether the role may create something in the named schema, and the schema as the catalog spells it.
      *
-     * Read from `pg_proc.proowner` through `pg_has_role`, as the owner of a relation is. A name with
-     * its argument types, `public.touch_updated_at()`, picks one routine of an overloaded name; a
-     * name without them is resolved over the application's path and must name exactly one.
+     * A schema that is not there yet is one the run creates. `CREATE SCHEMA` takes `CREATE` on the
+     * database, and the role that ran it owns the schema afterwards, so the question goes to the
+     * database and `schema` is null.
+     *
+     * @return array{allowed: bool, atSchema: bool, schema: string|null}
      */
-    #[RawSql(reason: 'reads pg_proc.proowner through pg_has_role; the owner of a routine has no other representation, and reimplementing role inheritance would be a second opinion about the server own rules')]
-    private function ownsRoutine(PreflightContext $context, string $role, string $routine): bool
+    #[RawSql(reason: 'asks has_schema_privilege() and has_database_privilege(); a grant reaches a role through its memberships, which only the server resolves')]
+    private function mayCreateInSchema(PreflightContext $context, string $role, string $schema): array
     {
-        $withArguments = str_contains($routine, '(');
-
         $row = $context->session->read(static fn (Connection $db): array => $db->select(
-            'select pg_catalog.pg_has_role(?, p.proowner, \'USAGE\') as allowed from pg_catalog.pg_proc p where p.oid = '
-                .($withArguments ? ApplicationSearchPath::regprocedure() : ApplicationSearchPath::regproc()),
-            [$role, ...($withArguments ? [$routine] : ApplicationSearchPath::regclassBindings($routine))],
+            'select n.nspname::pg_catalog.text as schema, case when n.oid is null'
+            .' then pg_catalog.has_database_privilege(?, pg_catalog.current_database(), \'CREATE\')'
+            .' else pg_catalog.has_schema_privilege(?, n.oid, \'CREATE\') end as allowed'
+            .' from (select (pg_catalog.parse_ident(?))[1] as spelled) named'
+            .' left join pg_catalog.pg_namespace n on n.nspname = named.spelled',
+            [$role, $role, $schema],
         ))[0] ?? null;
 
-        // No row means no single routine of that name was found: it is not there, or the name is
-        // shared by several and carries no argument types. Neither is a refusal, so it raises and
-        // the caller reports it unanswered, as it does for a schema that is not there.
-        if (! is_object($row)) {
-            throw new PreflightStateUnreadable(sprintf(
-                'no single routine `%s` is in this database, so whether the role owns it cannot be '
-                .'answered. A name that several routines share is written with its argument types, '
-                .'`name(integer)`, and qualified with its schema.',
-                $routine,
-            ));
-        }
+        $found = is_object($row) ? $row->schema ?? null : null;
 
-        return ($row->allowed ?? false) === true;
+        return [
+            'allowed' => is_object($row) && ($row->allowed ?? false) === true,
+            'atSchema' => false,
+            'schema' => is_string($found) ? $found : null,
+        ];
     }
 
     /**
-     * Whether no routine of the name is there at all, which is how a first deploy finds one that an
-     * earlier pending migration creates. A name with its argument types is absent when
-     * `to_regprocedure()` finds nothing; a name without them when no routine carries it where
-     * {@see ApplicationSearchPath::routineExists()} looks. A name several routines share is there.
+     * The object of the name, as its oid, or null when it is not there yet.
+     *
+     * The name is resolved on the search path the reading connection was opened with. Where the migrations
+     * connect with the same one, a bare name, a name that needs its quotes and the type of an argument mean
+     * here what they mean there. Only this lookup runs on that path: the read ends with it, and every
+     * question about the object is asked on the pinned one.
+     *
+     * A name without argument types finds no routine where several share it, which is not the same as none
+     * being there, so that case raises and the caller reports it unanswered. An argument type the server
+     * does not know raises up to PostgreSQL 15; from 16 on such a routine counts as one that is not there.
      */
-    #[RawSql(reason: 'reads pg_proc through to_regprocedure() and parse_ident(); whether a routine is there at all has no other representation')]
-    private function routineIsAbsent(PreflightContext $context, string $routine): bool
+    #[RawSql(reason: 'resolves a name through to_regclass(), to_regproc() or to_regprocedure(); which object a name means on a search path is the server own answer and has no other representation')]
+    private function find(PreflightContext $context, string $name, SchemaObjectType $type): ?int
+    {
+        $isRoutine = $type === SchemaObjectType::Routine;
+        $withArguments = str_contains($name, '(');
+
+        $lookup = match (true) {
+            ! $isRoutine => 'select pg_catalog.to_regclass(?)::pg_catalog.oid::pg_catalog.int8 as oid',
+            $withArguments => 'select pg_catalog.to_regprocedure(?)::pg_catalog.oid::pg_catalog.int8 as oid',
+            default => 'select pg_catalog.to_regproc(?)::pg_catalog.oid::pg_catalog.int8 as oid',
+        };
+
+        $row = $context->session->read(static function (Connection $db) use ($lookup, $name): array {
+            $db->statement(ApplicationSearchPath::applyStatement());
+
+            return $db->select($lookup, [$name]);
+        })[0] ?? null;
+
+        $oid = is_object($row) ? $row->oid ?? null : null;
+
+        if (is_numeric($oid)) {
+            return (int) $oid;
+        }
+
+        if ($isRoutine && ! $withArguments && $this->severalRoutinesShare($context, $name)) {
+            throw new PreflightStateUnreadable(sprintf(
+                'several routines are called `%s`, so whether the role owns the one the statement means '
+                .'cannot be answered. Such a name is written with its argument types, `name(integer)`.',
+                $name,
+            ));
+        }
+
+        return null;
+    }
+
+    /**
+     * The tables a `TRUNCATE` empties and the role lacks the right on: `TRUNCATE` where `CASCADE` leads
+     * beyond the named ones, or the ownership `RESTART IDENTITY` asks for.
+     *
+     * @return list<string>
+     */
+    private function deniedWithin(PreflightContext $context, string $role, TruncateReach $reach, ?PrivilegeClass $class): array
+    {
+        $withDescendants = $this->present($context, $reach->withDescendants);
+        $alone = $this->present($context, $reach->alone);
+
+        return $class === PrivilegeClass::Truncate
+            ? TruncatedTables::withoutTruncate($context->session, $role, $withDescendants, $alone)
+            : TruncatedTables::withSequencesOfOthers($context->session, $role, $withDescendants, $alone, $reach->cascades);
+    }
+
+    /**
+     * The oids of the tables that are there. One that is not is created by the run, so nothing descends from
+     * it or references it before the run, and the role owns its sequences.
+     *
+     * @param  list<string>  $tables
+     * @return list<int>
+     */
+    private function present(PreflightContext $context, array $tables): array
+    {
+        return array_values(array_filter(array_map(
+            fn (string $table): ?int => $this->find($context, $table, SchemaObjectType::Table),
+            $tables,
+        )));
+    }
+
+    /**
+     * Whether a routine carries the name although the name found none, which leaves one reason: several
+     * share it.
+     */
+    #[RawSql(reason: 'reads pg_proc through parse_ident(); whether a routine of a name is there at all has no other representation')]
+    private function severalRoutinesShare(PreflightContext $context, string $routine): bool
     {
         $row = $context->session->read(static fn (Connection $db): array => $db->select(
-            str_contains($routine, '(')
-                ? 'select '.ApplicationSearchPath::regprocedure().' is null as absent'
-                : 'select not '.ApplicationSearchPath::routineExists().' as absent',
+            'select '.ApplicationSearchPath::routineExists().' as shared',
             [$routine],
         ))[0] ?? null;
 
-        return is_object($row) && ($row->absent ?? false) === true;
+        return is_object($row) && ($row->shared ?? false) === true;
     }
 
     /**
@@ -308,18 +399,15 @@ final readonly class GrantCheck implements PreflightCheck
      * A suggestion has to name what was asked: `CREATE` is granted on the schema a name lands in,
      * never on the name, and an object that does not exist yet is judged at that schema whatever
      * its class. `schema` is the schema the server resolved for that question, and null when the
-     * application's search path names none that exists.
+     * application's search path names none that exists. `relations` are the tables or the sequences the
+     * right is missing on where the statement does not name them, and `change` is what the server said
+     * about the two roles of a change of owner.
      *
-     * @return array{allowed: bool, atSchema: bool, schema: string|null}
+     * @return array{allowed: bool, atSchema: bool, schema: string|null, relations?: list<string>, change?: OwnerChange}
      */
     #[RawSql(reason: 'asks pg_catalog.has_table_privilege() and friends -- server functions that answer the exact question a preflight has, without the reader having to reimplement ACL resolution')]
     private function isAllowed(PreflightContext $context, string $role, PrivilegeRequirement $requirement): array
     {
-        $object = $requirement->object;
-        // The schema a CREATE of this name lands in: the one it names, or for a bare name the first
-        // schema on the application's path, which is where the server puts it.
-        $schema = str_contains($object, '.') ? explode('.', $object, 2)[0] : null;
-
         // A SCHEMA is asked about in the schema catalog, and everything below this line would ask
         // the wrong one. `to_regclass` resolves RELATIONS, so it answers null for a schema that
         // exists — which would route a `DROP SCHEMA` into the CREATE arm and certify a permission
@@ -328,74 +416,176 @@ final readonly class GrantCheck implements PreflightCheck
         //
         // Ownership is the right question here for the same reason it is for `ALTER TABLE`:
         // `DROP SCHEMA` cannot be granted on PostgreSQL. It needs membership in the owning role.
+        // Creating something in the schema can be granted, and a block that does so declares `Create`.
         if ($requirement->objectType === SchemaObjectType::Schema) {
-            return ['allowed' => $this->ownsSchema($context, $role, $object), 'atSchema' => false, 'schema' => null];
-        }
-
-        // A routine is no relation either, so `to_regclass` never finds one: its owner is read from
-        // `pg_proc`. Changing a routine needs its ownership, which is what a DO block that alters a
-        // function declares; creating one is a CREATE and is asked at its schema below.
-        //
-        // A routine that is not there at all is one an earlier migration of the same run creates,
-        // as on a first deploy, where every migration is pending. The role that creates it owns it
-        // afterwards, so it is asked at its schema, as an absent relation is. A name that several
-        // routines share is there, and ownsRoutine() reports it unanswered.
-        $routineToCreate = $requirement->objectType === SchemaObjectType::Routine
-            && $requirement->class !== PrivilegeClass::Create
-            && $this->routineIsAbsent($context, $object);
-
-        if ($requirement->objectType === SchemaObjectType::Routine && $requirement->class !== PrivilegeClass::Create && ! $routineToCreate) {
-            return ['allowed' => $this->ownsRoutine($context, $role, $object), 'atSchema' => false, 'schema' => null];
+            return $requirement->class === PrivilegeClass::Create
+                ? $this->mayCreateInSchema($context, $role, $requirement->object)
+                : ['allowed' => $this->ownsSchema($context, $role, $requirement->object), 'atSchema' => false, 'schema' => null];
         }
 
         // An extension is no relation and lands in no schema a privilege could be asked of, so it is
         // asked of the database, the way PostgreSQL decides it.
         if ($requirement->objectType === SchemaObjectType::Extension) {
-            return ['allowed' => $this->mayCreateExtension($context, $role, $object), 'atSchema' => false, 'schema' => null];
+            return ['allowed' => $this->mayCreateExtension($context, $role, $requirement->object), 'atSchema' => false, 'schema' => null];
         }
 
-        // Existence first. `has_table_privilege` RAISES for an object the catalog does not have, and
-        // a migration that creates a table names exactly such an object — so the absent case is
-        // judged at the schema, which is the right question for a CREATE anyway.
-        // A routine about to be created is known to be absent, and `to_regclass` would parse a name with
-        // argument types as a relation's.
-        $exists = $routineToCreate ? null : $context->session->read(static fn (Connection $db): array => $db->select(
-            'select '.ApplicationSearchPath::regclass().' is not null as present',
-            ApplicationSearchPath::regclassBindings($object),
-        ))[0] ?? null;
+        // Which tables a `TRUNCATE` empties is in the catalog, so the answer is the list of those the role
+        // lacks the right on.
+        if ($requirement->reach instanceof TruncateReach) {
+            $tables = $this->deniedWithin($context, $role, $requirement->reach, $requirement->class);
 
-        $present = is_object($exists) && ($exists->present ?? false) === true;
+            return ['allowed' => $tables === [], 'atSchema' => false, 'schema' => null, 'relations' => $tables];
+        }
 
-        $atSchema = ! $present || $requirement->class === PrivilegeClass::Create;
+        // Which sequence fills a column is in the catalog as well. A table that is not there yet belongs to the
+        // role that creates it, and so do its sequences.
+        if ($requirement->givenColumns !== null) {
+            $table = $this->find($context, $requirement->object, $requirement->objectType);
+            $sequences = $table === null ? [] : DefaultSequences::withoutUsage($context->session, $role, $table, $requirement->givenColumns);
 
-        [$sql, $bindings] = match (true) {
-            $atSchema => [
-                'select pg_catalog.has_schema_privilege(?, coalesce(?::name, '.ApplicationSearchPath::currentSchema().'), \'CREATE\') as allowed,'
-                .' coalesce(?::name, '.ApplicationSearchPath::currentSchema().')::text as schema',
-                [$role, $schema, $schema],
+            return ['allowed' => $sequences === [], 'atSchema' => false, 'schema' => null, 'relations' => $sequences];
+        }
+
+        // What a statement creates is asked about at the schema it lands in. So is an object that is not
+        // there: on a first deploy every migration is pending, an earlier one creates it, and the role
+        // that creates it owns it afterwards. The schema of an object that is there is that object's own,
+        // so the object is looked up first.
+        $oid = $requirement->class === PrivilegeClass::Create && ! $requirement->onItsSchema ? null : $this->find($context, $requirement->object, $requirement->objectType);
+
+        // Nothing is there that the statement could replace, and what creating it takes is a question of its own.
+        if ($requirement->replaces && $oid === null) {
+            return ['allowed' => true, 'atSchema' => false, 'schema' => null];
+        }
+
+        [$sql, $bindings] = $oid === null
+            ? [
+                'select pg_catalog.has_schema_privilege(?, '.ApplicationSearchPath::landingSchema().', \'CREATE\') as allowed, '
+                .ApplicationSearchPath::landingSchema().' as schema',
+                [$role, $requirement->object, $requirement->object],
+            ]
+            : $this->questionAbout($oid, $role, $requirement);
+
+        $row = $context->session->read(
+            static fn (Connection $db): array => $db->select($sql, $bindings),
+        )[0] ?? null;
+
+        // No row means the object vanished between the two reads, which is a race rather than a
+        // refusal. Answering `true` would certify a permission nobody checked, so it raises and the
+        // caller reports it as unanswered.
+        //
+        // One sentence for every question about an object that is there: each of them reads the row in
+        // the catalog that names the object's owner, and that row is gone. The question at the schema
+        // reads no such row and always answers.
+        if (! is_object($row)) {
+            throw new PreflightStateUnreadable(
+                UndeterminedReason::OwnershipUnreadable->value.': the catalog named no owner for '
+                    .$requirement->object.', so nothing was established',
+            );
+        }
+
+        $resolved = $row->schema ?? null;
+        $answer = [
+            'allowed' => ($row->allowed ?? false) === true,
+            'atSchema' => $oid === null,
+            'schema' => is_string($resolved) ? $resolved : null,
+        ];
+
+        // A role that may not create the object has nothing to hand over, and that is the right to name first.
+        if ($requirement->newOwner === null || ($oid === null && ! $answer['allowed'])) {
+            return $answer;
+        }
+
+        $change = OwnerChange::read($context->session, $role, $requirement, $requirement->newOwner, $oid);
+
+        return match (true) {
+            $change->isDone => ['allowed' => true, 'atSchema' => false, 'schema' => null],
+            $answer['allowed'] => [
+                'allowed' => $change->mayTakeOn && $change->newOwnerMayCreate,
+                'atSchema' => false,
+                'schema' => $change->schema,
+                'change' => $change,
             ],
-            $requirement->class === PrivilegeClass::Ownership, $requirement->class === PrivilegeClass::Index => [
-                // Not a privilege. `ALTER TABLE` requires OWNERSHIP, and no GRANT produces it — so
-                // the question is membership in the owning role, which is what PostgreSQL itself
-                // checks before it allows the statement.
-                'select pg_catalog.pg_has_role(?, c.relowner, \'USAGE\') as allowed'
-                .' from pg_class c where c.oid = '.ApplicationSearchPath::regclass(),
-                [$role, ...ApplicationSearchPath::regclassBindings($object)],
-            ],
-            // A grant rather than ownership: the table's owner holds TRIGGER, and another role can be
-            // given it, so `has_table_privilege` answers both.
-            $requirement->class === PrivilegeClass::Trigger => [
-                'select pg_catalog.has_table_privilege(?, '.ApplicationSearchPath::regclass().', \'TRIGGER\') as allowed',
-                [$role, ...ApplicationSearchPath::regclassBindings($object)],
-            ],
-            $requirement->class === PrivilegeClass::References => [
-                'select pg_catalog.has_table_privilege(?, '.ApplicationSearchPath::regclass().', \'REFERENCES\') as allowed',
-                [$role, ...ApplicationSearchPath::regclassBindings($object)],
-            ],
-            $requirement->class === PrivilegeClass::Write => [
-                'select pg_catalog.has_table_privilege(?, '.ApplicationSearchPath::regclass().', \'INSERT\')'
-                .' and pg_catalog.has_table_privilege(?, '.ApplicationSearchPath::regclass().', \'UPDATE\') as allowed',
-                [$role, ...ApplicationSearchPath::regclassBindings($object), $role, ...ApplicationSearchPath::regclassBindings($object)],
+            default => $answer,
+        };
+    }
+
+    /**
+     * The question that decides whether the role may do this to an object that is there, with its
+     * bindings. Each reads the object's own row, by the oid {@see self::find()} returned.
+     *
+     * @return array{literal-string, list<int|string>}
+     */
+    private function questionAbout(int $oid, string $role, PrivilegeRequirement $requirement): array
+    {
+        // The schema the object is in, which need not be the one a new name would land in.
+        if ($requirement->onItsSchema) {
+            return [
+                'select pg_catalog.has_schema_privilege(?, n.oid, \'CREATE\') as allowed, n.nspname::pg_catalog.text as schema'
+                .($requirement->objectType === SchemaObjectType::Routine
+                    ? ' from pg_catalog.pg_proc o join pg_catalog.pg_namespace n on n.oid = o.pronamespace where o.oid = ?'
+                    : ' from pg_catalog.pg_class o join pg_catalog.pg_namespace n on n.oid = o.relnamespace where o.oid = ?'),
+                [$role, $oid],
+            ];
+        }
+
+        // A bare name is created in the first schema of the path, while the lookup finds one of that name in any
+        // of them. One that is in another schema is not replaced.
+        if ($requirement->replaces) {
+            return [
+                'select n.nspname is distinct from '.ApplicationSearchPath::landingSchema().' or '
+                .match ($requirement->objectType) {
+                    SchemaObjectType::Routine => 'pg_catalog.pg_has_role(?, o.proowner, \'USAGE\') as allowed from pg_catalog.pg_proc o'
+                        .' join pg_catalog.pg_namespace n on n.oid = o.pronamespace where o.oid = ?',
+                    default => 'pg_catalog.pg_has_role(?, o.relowner, \'USAGE\') as allowed from pg_catalog.pg_class o'
+                        .' join pg_catalog.pg_namespace n on n.oid = o.relnamespace where o.oid = ?',
+                },
+                [$requirement->object, $role, $oid],
+            ];
+        }
+
+        // A routine is no relation, so its owner is read from `pg_proc`. Changing one needs its ownership,
+        // which is also what a DO block that alters a function declares. The owner of its schema may drop
+        // it as well, as with a table.
+        if ($requirement->objectType === SchemaObjectType::Routine) {
+            return $requirement->class === PrivilegeClass::Drop
+                ? [
+                    'select pg_catalog.pg_has_role(?, p.proowner, \'USAGE\') or pg_catalog.pg_has_role(?, n.nspowner, \'USAGE\') as allowed'
+                    .' from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where p.oid = ?',
+                    [$role, $role, $oid],
+                ]
+                : [
+                    'select pg_catalog.pg_has_role(?, p.proowner, \'USAGE\') as allowed from pg_catalog.pg_proc p where p.oid = ?',
+                    [$role, $oid],
+                ];
+        }
+
+        // Grants rather than ownership: the table's owner holds them, and another role can be given them, so
+        // `has_table_privilege` answers both. The owner of the schema holds none of them, though it may drop
+        // the table.
+        $grant = match ($requirement->class) {
+            PrivilegeClass::Select => 'SELECT',
+            PrivilegeClass::Insert => 'INSERT',
+            PrivilegeClass::Update => 'UPDATE',
+            PrivilegeClass::Delete => 'DELETE',
+            PrivilegeClass::Truncate => 'TRUNCATE',
+            PrivilegeClass::References => 'REFERENCES',
+            PrivilegeClass::Trigger => 'TRIGGER',
+            default => null,
+        };
+
+        if ($grant !== null) {
+            return [
+                'select pg_catalog.has_table_privilege(?, c.oid, \''.$grant.'\') as allowed from pg_catalog.pg_class c where c.oid = ?',
+                [$role, $oid],
+            ];
+        }
+
+        return match ($requirement->class) {
+            // A declaration that says rows are written and not which way.
+            PrivilegeClass::Write => [
+                'select pg_catalog.has_table_privilege(?, c.oid, \'INSERT\') and pg_catalog.has_table_privilege(?, c.oid, \'UPDATE\') as allowed'
+                .' from pg_catalog.pg_class c where c.oid = ?',
+                [$role, $role, $oid],
             ],
             // DROP is not grantable on PostgreSQL either, but ownership of the TABLE is not the only
             // thing that permits it — the SCHEMA owner may drop a table inside their schema whoever
@@ -409,50 +599,23 @@ final readonly class GrantCheck implements PreflightCheck
             // role and the schema by another, `relowner` alone answers `false`, this answers `true`,
             // and the server accepts the DROP.
             //
-            // The ALTER arm above stays with the table owner, and the same measurement settles
-            // that: `ALTER TABLE … ADD COLUMN` by the schema owner is refused with "must be owner of
-            // table". The two classes are kept apart so a project is told which of them it is short
-            // of, and they ask different questions.
+            // The ownership question below stays with the table owner, and the same measurement
+            // settles that: `ALTER TABLE … ADD COLUMN` by the schema owner is refused with "must be
+            // owner of table". The two classes are kept apart so a project is told which of them it is
+            // short of, and they ask different questions.
+            PrivilegeClass::Drop => [
+                'select pg_catalog.pg_has_role(?, c.relowner, \'USAGE\') or pg_catalog.pg_has_role(?, n.nspowner, \'USAGE\') as allowed'
+                .' from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace where c.oid = ?',
+                [$role, $role, $oid],
+            ],
+            // Not a privilege. `ALTER TABLE` requires OWNERSHIP, and no GRANT produces it — so
+            // the question is membership in the owning role, which is what PostgreSQL itself
+            // checks before it allows the statement.
             default => [
-                'select pg_catalog.pg_has_role(?, c.relowner, \'USAGE\')'
-                .' or pg_catalog.pg_has_role(?, n.nspowner, \'USAGE\') as allowed'
-                .' from pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace'
-                .' where c.oid = '.ApplicationSearchPath::regclass(),
-                [$role, $role, ...ApplicationSearchPath::regclassBindings($object)],
+                'select pg_catalog.pg_has_role(?, c.relowner, \'USAGE\') as allowed from pg_catalog.pg_class c where c.oid = ?',
+                [$role, $oid],
             ],
         };
-
-        $row = $context->session->read(
-            static fn (Connection $db): array => $db->select($sql, $bindings),
-        )[0] ?? null;
-
-        // No row means the object vanished between the two reads, which is a race rather than a
-        // refusal. Answering `true` would certify a permission nobody checked, so it raises and the
-        // caller reports it as unanswered.
-        if (! is_object($row)) {
-            // Named, and unconditionally so — which is a claim about the arms of the match above
-            // rather than a shortcut. Only the two OWNERSHIP questions join `pg_class`, and only a
-            // join can come back with nothing; `has_schema_privilege` and `has_table_privilege`
-            // always answer with exactly one row, or they raise and never reach here. So an empty
-            // answer at this point means one thing: the OWNER could not be established, because the
-            // object went away between the existence probe and this one, or the connecting role
-            // cannot read the catalog row that names it.
-            //
-            // A conditional here would carry a branch nothing can enter — untestable, unable to go
-            // red, and load-bearing for the sentence a reader acts on.
-            throw new PreflightStateUnreadable(
-                UndeterminedReason::OwnershipUnreadable->value.': the catalog named no owner for '
-                    .$object.', so nothing was established',
-            );
-        }
-
-        $resolved = $row->schema ?? null;
-
-        return [
-            'allowed' => ($row->allowed ?? false) === true,
-            'atSchema' => $atSchema,
-            'schema' => is_string($resolved) ? $resolved : null,
-        ];
     }
 
     /**
@@ -461,7 +624,7 @@ final readonly class GrantCheck implements PreflightCheck
      *                                 `instanceof` repeated here would carry an arm nothing can
      *                                 enter — untestable, unable to go red, and load-bearing for
      *                                 exactly the message a reader acts on
-     * @param  array{allowed: bool, atSchema: bool, schema: string|null}  $answer  where the question went
+     * @param  array{allowed: bool, atSchema: bool, schema: string|null, relations?: list<string>, change?: OwnerChange}  $answer  where the question went
      */
     private function finding(PreflightContext $context, string $role, PrivilegeRequirement $requirement, PrivilegeClass $class, array $answer): Finding
     {
@@ -469,15 +632,35 @@ final readonly class GrantCheck implements PreflightCheck
         // expensive distinction: a role can hold every grant on a table and still not be able to
         // ALTER it. One id for both would let somebody read "missing privilege", run the GRANT it
         // names, and watch the next deploy fail identically.
-        // A routine asked about at its schema is one the run creates, and what it needs there is CREATE,
-        // which a grant gives: the creator owns it afterwards.
-        $routineToCreate = $requirement->objectType === SchemaObjectType::Routine && $answer['atSchema'];
-        $ownership = ! $routineToCreate && in_array($class, [PrivilegeClass::Ownership, PrivilegeClass::Drop, PrivilegeClass::Index], true);
+        //
+        // An object asked about at its schema is one the run creates. What it needs there is CREATE,
+        // which a grant gives, whatever a later statement does to it: the role that creates it owns it
+        // afterwards. `Alter` is ownership here, because PostgreSQL has no privilege of that name.
+        //
+        // A change of owner is asked about once the role owns the object, and grants give what it needs then.
+        $change = $answer['change'] ?? null;
+        $ownership = ! $answer['atSchema'] && ! $change instanceof OwnerChange && in_array(
+            $class,
+            [PrivilegeClass::Ownership, PrivilegeClass::Alter, PrivilegeClass::Drop, PrivilegeClass::Index],
+            true,
+        );
 
         // The role as a statement names it. It comes from the configuration, and unquoted a name
         // like `app-migrator` does not parse while `AppMigrator` folds to `appmigrator`, another role
         // or none. Quoted, the suggestion can only reach the role the check asked about.
         $grantee = QuotedIdentifier::of('"', $role);
+
+        // The tables or the sequences the statement does not name and the right is missing on, spelled by the server.
+        $relations = $answer['relations'] ?? [];
+
+        // What `ALTER … OWNER TO` and `DROP` call an object that is no table. `ROUTINE` covers a function and a
+        // procedure alike, and every question about one is about its owner, while a right on a view can be granted.
+        $word = match (true) {
+            $requirement->objectType === SchemaObjectType::Routine => 'ROUTINE',
+            $ownership && $requirement->objectType === SchemaObjectType::View => 'VIEW',
+            $ownership && $requirement->objectType === SchemaObjectType::MaterializedView => 'MATERIALIZED VIEW',
+            default => null,
+        };
 
         // The two ownership cases need different sentences. `DROP TABLE` accepts the schema owner
         // as well as the table owner — measured on 18.0 — so telling a schema owner they "must own
@@ -485,6 +668,12 @@ final readonly class GrantCheck implements PreflightCheck
         // `ALTER TABLE` really does need the table, and the same measurement shows it: the schema
         // owner is refused with "must be owner of table".
         $needs = match (true) {
+            $change instanceof OwnerChange => sprintf(
+                'cannot make `%s` the owner of `%s`, which takes more than owning it: %s',
+                $change->newOwner,
+                $requirement->object,
+                implode(', and ', $change->missing($role)),
+            ),
             $requirement->objectType === SchemaObjectType::Extension => sprintf(
                 'may not create the extension `%s`: PostgreSQL lets a role create a trusted extension '
                 .'with CREATE on the database, `GRANT CREATE ON DATABASE <database> TO %s`, and asks a '
@@ -492,16 +681,98 @@ final readonly class GrantCheck implements PreflightCheck
                 $requirement->object,
                 $grantee,
             ),
-            // A routine is handed over by naming it as one, as a schema is. `ALTER ROUTINE` covers a
-            // function and a procedure alike.
-            $requirement->objectType === SchemaObjectType::Routine && ! $routineToCreate => sprintf(
-                'must own the routine `%s`, and ownership cannot be granted — no `GRANT` produces it. '
-                .'Either `ALTER ROUTINE %s OWNER TO %s`, or make %s a member of the role that owns it',
+            // Asked at the schema, so granted there. `GRANT CREATE ON <table>` names a relation,
+            // and for a table the migration is about to create there is none.
+            $answer['atSchema'] && $answer['schema'] !== null => sprintf(
+                'needs CREATE on the schema `%s` that `%s` is created in — `GRANT CREATE ON SCHEMA %s TO %s`',
+                $answer['schema'],
                 $requirement->object,
+                QuotedIdentifier::of('"', $answer['schema']),
+                $grantee,
+            ),
+            // The server answered the CREATE question about no schema at all, because none on the
+            // application's search path exists. A grant cannot fix that, so none is suggested.
+            $answer['atSchema'] => sprintf(
+                'needs CREATE on the schema `%s` is created in, and the search path of the connection '
+                .'names no schema that exists — set its `search_path`, or qualify the name',
+                $requirement->object,
+            ),
+            // The migration names none of these tables, so the sentence does, and says how the statement gets
+            // to them.
+            $requirement->reach instanceof TruncateReach && $class === PrivilegeClass::Truncate => sprintf(
+                'needs TRUNCATE on `%s` as well, because `TRUNCATE %s CASCADE` empties every table that '
+                .'references an emptied one — `GRANT TRUNCATE ON %s TO %s`',
+                implode('`, `', $relations),
+                $requirement->object,
+                implode(', ', $relations),
+                $grantee,
+            ),
+            $requirement->givenColumns !== null => sprintf(
+                'needs USAGE on `%s`, because an `INSERT` into `%s` that leaves a column out takes the next number '
+                .'for it from there, and the right to insert does not bring that — `GRANT USAGE ON SEQUENCE %s TO %s`',
+                implode('`, `', $relations),
+                $requirement->object,
+                implode(', ', $relations),
+                $grantee,
+            ),
+            $requirement->reach instanceof TruncateReach => sprintf(
+                'must own `%s`, because the `RESTART IDENTITY` of `TRUNCATE %s` starts the sequences of every '
+                .'emptied table over, which PostgreSQL allows the owner of the table alone, and no `GRANT` '
+                .'produces that. Either `%s`, make %s a member of the owning role, or leave '
+                .'`RESTART IDENTITY` out',
+                implode('`, `', $relations),
+                $requirement->object,
+                implode('; ', array_map(static fn (string $table): string => "ALTER TABLE {$table} OWNER TO {$grantee}", $relations)),
+                $role,
+            ),
+            // Before every question of ownership, because the object's owner gets this answer as well.
+            $requirement->onItsSchema && $answer['schema'] !== null => sprintf(
+                'needs CREATE on the schema `%s` that `%s` is in, because the migration puts a new name into it: '
+                .'that of a renamed object, of an index or of a sequence. Owning `%s` does not bring that right — '
+                .'`GRANT CREATE ON SCHEMA %s TO %s`',
+                $answer['schema'],
+                $requirement->object,
+                $requirement->object,
+                QuotedIdentifier::of('"', $answer['schema']),
+                $grantee,
+            ),
+            // A routine or a view is handed over by naming it as one, as a schema is.
+            $word !== null && $class === PrivilegeClass::Drop => sprintf(
+                'must own the %s `%s` or the schema it lives in — `DROP %s` accepts either, and no `GRANT` '
+                .'produces it. Either `ALTER %s %s OWNER TO %s`, make %s the owner of the schema, or '
+                .'make %s a member of a role that is one of the two',
+                strtolower($word),
+                $requirement->object,
+                $word,
+                $word,
+                $requirement->object,
+                $grantee,
+                $role,
+                $role,
+            ),
+            $word !== null => sprintf(
+                'must own the %s `%s`, and ownership cannot be granted — no `GRANT` produces it. '
+                .'Either `ALTER %s %s OWNER TO %s`, or make %s a member of the role that owns it',
+                strtolower($word),
+                $requirement->object,
+                $word,
                 $requirement->object,
                 $grantee,
                 $role,
             ),
+            $requirement->objectType === SchemaObjectType::Schema && $class === PrivilegeClass::Create => $answer['schema'] === null
+                ? sprintf(
+                    'needs CREATE on the database, because the schema `%s` is not there yet and creating one takes that — '
+                    .'`GRANT CREATE ON DATABASE <database> TO %s`',
+                    $requirement->object,
+                    $grantee,
+                )
+                : sprintf(
+                    'needs CREATE on the schema `%s` — `GRANT CREATE ON SCHEMA %s TO %s`',
+                    $answer['schema'],
+                    QuotedIdentifier::of('"', $answer['schema']),
+                    $grantee,
+                ),
             // A schema is handed over by naming it as one: `ALTER TABLE` on a schema name finds no
             // relation, measured on 18 as `relation "app_ns" does not exist`.
             $requirement->objectType === SchemaObjectType::Schema => sprintf(
@@ -512,8 +783,18 @@ final readonly class GrantCheck implements PreflightCheck
                 $grantee,
                 $role,
             ),
-            // `ALTER INDEX` needs the owner of the index, and an index belongs to the owner of its
-            // table: `ALTER INDEX … OWNER TO` hands nothing over, so the advice names the table.
+            // An index belongs to the owner of its table, and `ALTER INDEX … OWNER TO` hands nothing over,
+            // so the advice names the table. `DROP INDEX` takes the owner of the schema as well.
+            $requirement->objectType === SchemaObjectType::Index && $class === PrivilegeClass::Drop => sprintf(
+                'must own the table that `%s` belongs to or the schema it lives in — `DROP INDEX` accepts either, '
+                .'and no `GRANT` produces it. Either hand that table to %s with `ALTER TABLE <table> OWNER TO %s`, '
+                .'make %s the owner of the schema, or make %s a member of a role that is one of the two',
+                $requirement->object,
+                $role,
+                $grantee,
+                $role,
+                $role,
+            ),
             $requirement->objectType === SchemaObjectType::Index && $ownership => sprintf(
                 'must own the table that `%s` belongs to — `ALTER INDEX` requires the owner of the index, '
                 .'which is the owner of its table, and no `GRANT` produces it. Either hand that table to '
@@ -545,29 +826,13 @@ final readonly class GrantCheck implements PreflightCheck
                 $role,
             ),
             $ownership => sprintf(
-                'must own `%s`, and ownership cannot be granted — `ALTER TABLE` requires the TABLE '
+                'must own `%s`, and ownership cannot be granted — the statement requires the TABLE '
                 .'itself, which owning the schema does not give, and no `GRANT` produces it. Either '
                 .'`ALTER TABLE %s OWNER TO %s`, or make %s a member of the role that owns it',
                 $requirement->object,
                 $requirement->object,
                 $grantee,
                 $role,
-            ),
-            // Asked at the schema, so granted there. `GRANT CREATE ON <table>` names a relation,
-            // and for a table the migration is about to create there is none.
-            $answer['atSchema'] && $answer['schema'] !== null => sprintf(
-                'needs CREATE on the schema `%s` that `%s` is created in — `GRANT CREATE ON SCHEMA %s TO %s`',
-                $answer['schema'],
-                $requirement->object,
-                QuotedIdentifier::of('"', $answer['schema']),
-                $grantee,
-            ),
-            // The server answered the CREATE question about no schema at all, because none on the
-            // application's search path exists. A grant cannot fix that, so none is suggested.
-            $answer['atSchema'] => sprintf(
-                'needs CREATE on the schema `%s` is created in, and the search path of the connection '
-                .'names no schema that exists — set its `search_path`, or qualify the name',
-                $requirement->object,
             ),
             // The two privileges the check asked about. PostgreSQL has no privilege called WRITE.
             $class === PrivilegeClass::Write => sprintf(

@@ -109,3 +109,5 @@ license; the data allowlist stays as narrow as it was.
 - privacy-dictionary.json · https://github.com/pushery/sqlens-for-laravel (written for this package) · CC0-1.0 · 2026-08-20
 - sarif-schema.json · https://github.com/pushery/sqlens-for-laravel (written for this package) · CC0-1.0 · 2026-08-03
 - eol.json · https://github.com/pushery/sqlens-for-laravel (written for this package) · CC0-1.0 · 2026-08-03
+- rule-corpus.json · https://github.com/pushery/sqlens-for-laravel (written for this package) · CC0-1.0 · 2026-12-22
+- schemas/rule-corpus.schema.json · https://github.com/pushery/sqlens-for-laravel (written for this package) · CC0-1.0 · 2026-12-22

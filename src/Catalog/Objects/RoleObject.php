@@ -146,6 +146,16 @@ final readonly class RoleObject
          * nothing", which is the shape a clean server has.
          */
         public ?int $ownedTables,
+        /**
+         * The one member this role has without a grant saying so, or null, which is every other role.
+         *
+         * PostgreSQL ships one: `pg_database_owner`, whose single member is the owner of the database
+         * at hand and which can be given no other. Since PostgreSQL 15 a new database's schema `public`
+         * belongs to it, so an ACL there names `pg_database_owner` where it means a role of the
+         * project. `pg_auth_members` holds no row for this membership, so neither
+         * {@see self::$memberships} nor {@see self::$reachableRoles} of the member lists it.
+         */
+        public ?string $implicitMember,
         public Readability $readability,
     ) {}
 
@@ -175,6 +185,7 @@ final readonly class RoleObject
         bool $connectionRole = false,
         bool $usable = true,
         ?int $ownedTables = null,
+        ?string $implicitMember = null,
     ): self {
         // Sorted and deduplicated on both list fields. Determinism is the point: the same server read
         // twice must produce byte-identical output, and an attribute set that followed catalog row
@@ -225,6 +236,7 @@ final readonly class RoleObject
             $connectionRole,
             $usable,
             $ownedTables,
+            $implicitMember === null ? null : trim($implicitMember),
             $readability,
         );
     }
@@ -381,7 +393,7 @@ final readonly class RoleObject
     }
 
     /**
-     * @return array{name: string, host: string|null, attributes: list<string>, memberships: list<string>, reachable_roles: list<string>, reachable_paths: array<string, string>, reachable_role_attributes: array<string, list<string>>, reachable_attributes: list<string>, hash_type: string, valid_until: string|null, system: bool, connection_role: bool, usable: bool, readability: array{state: string, reason: string|null, withheld_fields: list<string>, detail: string|null}}
+     * @return array{name: string, host: string|null, attributes: list<string>, memberships: list<string>, reachable_roles: list<string>, reachable_paths: array<string, string>, reachable_role_attributes: array<string, list<string>>, reachable_attributes: list<string>, hash_type: string, valid_until: string|null, system: bool, connection_role: bool, usable: bool, implicit_member: string|null, readability: array{state: string, reason: string|null, withheld_fields: list<string>, detail: string|null}}
      */
     public function toArray(): array
     {
@@ -402,6 +414,7 @@ final readonly class RoleObject
             'system' => $this->system,
             'connection_role' => $this->connectionRole,
             'usable' => $this->usable,
+            'implicit_member' => $this->implicitMember,
             'readability' => $this->readability->toArray(),
         ];
     }

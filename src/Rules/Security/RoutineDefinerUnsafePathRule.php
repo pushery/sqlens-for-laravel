@@ -28,6 +28,10 @@ use Pushery\SQLens\Subjects\SchemaObject;
  * carries it, and the answer is a fact about this server rather than an opinion about path hygiene.
  * A path of `pg_catalog`, or a schema only its owner may write to, produces nothing.
  *
+ * `pg_database_owner`, which `public` belongs to since PostgreSQL 15, counts as its one member, the
+ * owner of the database. A routine of that owner may name `public`; for a routine of any other role
+ * the owner of the database is somebody else.
+ *
  * ## `pg_temp` is the second way, and it needs no grant at all
  *
  * The caller's own temporary schema is searched for tables, views and types first unless the path

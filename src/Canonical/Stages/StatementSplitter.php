@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Pushery\SQLens\Canonical\Stages;
 
 use Pushery\SQLens\Canonical\CanonicalizationFailure;
+use Pushery\SQLens\Canonical\CommentFreeStatement;
+use Pushery\SQLens\Canonical\CommentScan;
 use Pushery\SQLens\Canonical\QuotedSpan;
 use Pushery\SQLens\Canonical\ScanAt;
 use Pushery\SQLens\Canonical\StatementPart;
@@ -42,8 +44,13 @@ use Pushery\SQLens\Contracts\DriverCanonicalization;
  * CLIENT directives — `\i other.sql`, `\set ON_ERROR_STOP on` — that psql reads
  * itself and the server never sees. They do not end at a semicolon, so a splitter
  * that ignores them reads the whole file as one enormous statement, silently.
- * {@see self::splitParts()} returns them labeled; {@see self::split()} answers the
- * narrower question and leaves them out.
+ *
+ * A comment is no statement either, and it can stand where one could, as behind
+ * the semicolon of `DROP TABLE a; -- done`. Only a comment whose text the server
+ * runs is one, as MySQL runs what stands behind `/*!`.
+ *
+ * {@see self::splitParts()} returns directives and such comments labeled;
+ * {@see self::split()} answers the narrower question and leaves them out.
  */
 final class StatementSplitter
 {
@@ -58,8 +65,9 @@ final class StatementSplitter
      *
      * A client directive is not one and is dropped here on purpose: this answer feeds the
      * canonicalization, where `\i other.sql` is noise — it never reaches a server, so no rule can
-     * have an opinion about it. A caller that has to write the file BACK asks {@see self::splitParts()}
-     * instead and keeps every line.
+     * have an opinion about it. A piece that holds comments alone goes the same way: the server has
+     * nothing to run there. A caller that has to write the file BACK asks {@see self::splitParts()}
+     * instead.
      *
      * @return list<string>|CanonicalizationFailure
      */
@@ -85,6 +93,9 @@ final class StatementSplitter
      * "no rule splits on a semicolon itself" rule this class exists to enforce, broken from the
      * inside.
      *
+     * A comment beside a statement stands in the text of that statement. One in front of a client
+     * directive or a `DELIMITER` line belongs to no statement and is not returned.
+     *
      * @return list<StatementPart>|CanonicalizationFailure
      */
     public function splitParts(string $batch, DriverCanonicalization $driver): array|CanonicalizationFailure
@@ -98,16 +109,22 @@ final class StatementSplitter
 
         $lineComments = array_values(array_filter($commentMarkers, static fn (string $marker): bool => $marker !== '/*'));
         $hasBlockComment = in_array('/*', $commentMarkers, true);
+        $executableMarks = CommentScan::marksOf($driver);
+        $lineEnds = CommentScan::lineEndsOf($driver);
         $identifierQuote = $driver->quotingCharacter();
         $backslashEscapes = $driver->usesBackslashStringEscapes();
         $nestedComments = $driver->nestsBlockComments();
         $directivePrefix = $driver->clientDirectivePrefix();
 
+        // MySQL knows a comment of two dashes by the whitespace behind them, and the end of its input counts as
+        // such. Every piece is trimmed, so the blank reaches none of them.
+        $batch .= ' ';
+
         $parts = [];
         $current = '';
         // Whether the statement read so far holds anything but comments and blank space. A directive
         // and a `DELIMITER` line are read only before it does, and a comment in front of either
-        // leaves it false: a comment is not statement content.
+        // leaves it false: a comment is not statement content, unless the server runs its text.
         $hasSql = false;
         $terminator = ';';
         $length = strlen($batch);
@@ -120,8 +137,7 @@ final class StatementSplitter
             $char = $batch[$i];
 
             if (ScanAt::firstOf($batch, $i, $lineComments) !== null) {
-                $newline = strpos($batch, "\n", $i);
-                $end = $newline === false ? $length : $newline;
+                $end = $i + strcspn($batch, $lineEnds, $i);
                 $current .= substr($batch, $i, $end - $i);
                 $i = $end;
 
@@ -150,6 +166,7 @@ final class StatementSplitter
                 }
 
                 $current .= substr($batch, $i, $end - $i);
+                $hasSql = $hasSql || ScanAt::firstOf($batch, $i, $executableMarks) !== null;
                 $i = $end;
 
                 continue;
@@ -212,7 +229,7 @@ final class StatementSplitter
 
             if ($terminator === ';' && $this->wordStartsAt($batch, $i)) {
                 $word = substr($batch, $i, strspn($batch, self::WORD_CHARACTERS, $i));
-                [$depth, $consumed] = $this->blockStep($batch, $i, $word, $depth, $current);
+                [$depth, $consumed] = $this->blockStep($batch, $i, $word, $depth, $current, $driver);
 
                 $current .= substr($batch, $i, $consumed);
                 $hasSql = true;
@@ -231,7 +248,7 @@ final class StatementSplitter
             if (ScanAt::startsWith($batch, $i, $terminator)) {
                 $trimmed = trim($current);
                 if ($trimmed !== '') {
-                    $parts[] = new StatementPart($trimmed, StatementPartKind::Sql);
+                    $parts[] = new StatementPart($trimmed, $hasSql ? StatementPartKind::Sql : StatementPartKind::Comment);
                 }
 
                 $current = '';
@@ -248,7 +265,7 @@ final class StatementSplitter
 
         $trailing = trim($current);
         if ($trailing !== '') {
-            $parts[] = new StatementPart($trailing, StatementPartKind::Sql);
+            $parts[] = new StatementPart($trailing, $hasSql ? StatementPartKind::Sql : StatementPartKind::Comment);
         }
 
         return $parts;
@@ -281,12 +298,12 @@ final class StatementSplitter
      *
      * @return array{int, int}
      */
-    private function blockStep(string $batch, int $at, string $word, int $depth, string $current): array
+    private function blockStep(string $batch, int $at, string $word, int $depth, string $current, DriverCanonicalization $driver): array
     {
         $length = strlen($word);
 
         return match (strtoupper($word)) {
-            'BEGIN' => [$depth > 0 || $this->definesARoutine($current) ? $depth + 1 : $depth, $length],
+            'BEGIN' => [$depth > 0 || $this->definesARoutine($current, $driver) ? $depth + 1 : $depth, $length],
             'CASE' => [$depth > 0 ? $depth + 1 : $depth, $length],
             'END' => $depth > 0 ? $this->closing($batch, $at + $length, $depth, $length) : [$depth, $length],
             default => [$depth, $length],
@@ -317,9 +334,9 @@ final class StatementSplitter
      * Whether the statement read so far defines a stored routine: a trigger, a procedure, a function
      * or an event, the statements whose body may hold a block.
      */
-    private function definesARoutine(string $current): bool
+    private function definesARoutine(string $current, DriverCanonicalization $driver): bool
     {
-        return preg_match('/\A(?:\s+|--[^\n]*\n|#[^\n]*\n|\/\*.*?\*\/)*CREATE\b.*?\b(?:TRIGGER|PROCEDURE|FUNCTION|EVENT)\b/is', $current) === 1;
+        return preg_match('/\ACREATE\b.*?\b(?:TRIGGER|PROCEDURE|FUNCTION|EVENT)\b/is', CommentFreeStatement::of($current, $driver)) === 1;
     }
 
     /**

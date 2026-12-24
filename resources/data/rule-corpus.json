@@ -1,0 +1,4079 @@
+{
+    "schema_version": 1,
+    "version": 3,
+    "fingerprint": "sha256:1e0db463f348d64f55505607d2cdd1322d8bdd595d587b29499bf9b9426501b5",
+    "about": "The rules of the SQLens lint suite, and for each PostgreSQL rule the SQL its examples send with the findings they draw. Built from the rule register and the rule examples that ship beside it, and rebuilt whenever either changes.",
+    "suite": "lint",
+    "driver": "pgsql",
+    "server_version": "18.4",
+    "profile": "ci",
+    "today": "2026-01-01",
+    "destructive_rules": [
+        "GEN.L1.DML_WITHOUT_WHERE",
+        "MY.L1.DROP_COLUMN",
+        "MY.L1.DROP_TABLE",
+        "MY.L1.TRUNCATE",
+        "MY.L4.DROP_WITHOUT_DEPLOY_WINDOW",
+        "PG.L1.DROP_COLUMN",
+        "PG.L1.DROP_SCHEMA",
+        "PG.L1.DROP_TABLE",
+        "PG.L1.TRUNCATE",
+        "PG.L4.DROP_WITHOUT_DEPLOY_WINDOW"
+    ],
+    "rules": [
+        {
+            "id": "CAP.L0.DOWN_FAILED",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "CAP.L0.DOWN_FAILED — the down() leg raised an error",
+            "summary": "While --roundtrip replayed the migration in a throwaway database, its down() raised an error.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-l0-down-failed/"
+        },
+        {
+            "id": "CAP.L0.DOWN_NOT_INVERTIBLE",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "CAP.L0.DOWN_NOT_INVERTIBLE — down() did not restore what up() changed",
+            "summary": "The roundtrip replayed up, then down, then up again inside a throwaway database, and the second up failed.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-l0-down-not-invertible/"
+        },
+        {
+            "id": "CAP.L0.MIGRATE_ERROR",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "CAP.L0.MIGRATE_ERROR — Error during the real shadow migrate",
+            "summary": "The migration failed while it was being run for real against the throwaway shadow database.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-l0-migrate-error/"
+        },
+        {
+            "id": "CAP.L0.NOT_CAPTURABLE",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "CAP.L0.NOT_CAPTURABLE — No capturable SQL",
+            "summary": "The capture ran to completion but produced no SQL to lint.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-l0-not-capturable/"
+        },
+        {
+            "id": "CAP.L0.PRETEND_ERROR",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "CAP.L0.PRETEND_ERROR — Error during the pretend run",
+            "summary": "The migration threw while it was being captured under pretend, so its SQL could not be linted.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-l0-pretend-error/"
+        },
+        {
+            "id": "CAP.L0.UNDETERMINED_CAPTURE",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "CAP.L0.UNDETERMINED_CAPTURE — Capture could not conclude",
+            "summary": "Without this finding such a migration would contribute nothing to the run and vanish from it — the silent green the tool forbids.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-l0-undetermined-capture/"
+        },
+        {
+            "id": "CAP.PRESCAN.DYNAMIC_CALL",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "CAP.PRESCAN.DYNAMIC_CALL — Unresolvable call from a migration",
+            "summary": "This migration makes a call whose target only exists at run time — call_user_func(...), Http::$method(...), $send(...) — so the pre-scan cannot say what it runs.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-prescan-dynamic-call/"
+        },
+        {
+            "id": "CAP.PRESCAN.INDIRECT_CALL",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "preview",
+            "title": "CAP.PRESCAN.INDIRECT_CALL — Indirect call from a migration",
+            "summary": "This migration reaches its effect through your own code — (new Backfill)->run(), app(Importer::class)->handle() — the most common way around the side-effect catalog.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-prescan-indirect-call/"
+        },
+        {
+            "id": "CAP.PRESCAN.INTROSPECTION_GUARD",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "CAP.PRESCAN.INTROSPECTION_GUARD — Schema introspection guard",
+            "summary": "This migration's DDL sits behind a schema-introspection guard, so what it runs depends on the database it meets.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-prescan-introspection-guard/"
+        },
+        {
+            "id": "CAP.PRESCAN.RESULT_DEPENDENT",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "preview",
+            "title": "CAP.PRESCAN.RESULT_DEPENDENT — Result-dependent migration",
+            "summary": "This migration's SQL depends on what a query answers.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-prescan-result-dependent/"
+        },
+        {
+            "id": "CAP.PRESCAN.SIDE_EFFECT",
+            "source": "capture",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "CAP.PRESCAN.SIDE_EFFECT — Side effect in a migration",
+            "summary": "This migration would reach outside the database if it ran — a notification, an HTTP request, a queued job, a mail, a cache write.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/cap-prescan-side-effect/"
+        },
+        {
+            "id": "GEN.L1.DML_WITHOUT_WHERE",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "GEN.L1.DML_WITHOUT_WHERE — the predicate you meant to type",
+            "summary": "An UPDATE or DELETE with no WHERE touches every row. The statement is valid, which is the whole problem.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/gen-l1-dml-without-where/"
+        },
+        {
+            "id": "GEN.L1.DOWN_DROPS_WHAT_UP_FOUND",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "preview",
+            "title": "GEN.L1.DOWN_DROPS_WHAT_UP_FOUND — A rollback that drops what up() may have found already",
+            "summary": "A guard lets up() run on a database that already holds the table, and nothing carries that answer over to down().",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/gen-l1-down-drops-what-up-found/"
+        },
+        {
+            "id": "GEN.L1.DOWN_MORE_DESTRUCTIVE",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "GEN.L1.DOWN_MORE_DESTRUCTIVE — A rollback that destroys more than the migration built",
+            "summary": "Laravel rolls back by calling down(), and infers nothing from up().",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/gen-l1-down-more-destructive/"
+        },
+        {
+            "id": "GEN.L3.DML_ON_SCHEMA_CHANGED_TABLE",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "GEN.L3.DML_ON_SCHEMA_CHANGED_TABLE — the backfill runs while the schema lock is still held",
+            "summary": "Change the schema in one migration and fill the data in the next. Together, the lock lasts for both.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/gen-l3-dml-on-schema-changed-table/"
+        },
+        {
+            "id": "GEN.L4.DOWN_MISSING",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "GEN.L4.DOWN_MISSING — A migration that cannot be rolled back",
+            "summary": "Laravel rolls back by calling down(), and nothing else.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/gen-l4-down-missing/"
+        },
+        {
+            "id": "LINT.ANNOTATION_UNKNOWN_RULE",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.ANNOTATION_UNKNOWN_RULE — an annotation suppresses a rule that does not exist",
+            "summary": "An `#[SqlensIgnore]` naming a rule id nothing answers to suppresses nothing — while carrying a mandatory reason, so it reads as a decision somebody weighed.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-annotation-unknown-rule/"
+        },
+        {
+            "id": "LINT.BASELINE.ABSENT",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.BASELINE.ABSENT — a baseline is configured and the file is not there",
+            "summary": "A lint run found no file at the configured baseline path. An empty baseline and a missing one produce the same report, and only one of them means the project accepts nothing.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-baseline-absent/"
+        },
+        {
+            "id": "LINT.DEBT.ACKNOWLEDGED_GONE",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.DEBT.ACKNOWLEDGED_GONE — a debt somebody chose to carry has stopped being detected",
+            "summary": "Deliberately not the same as a stale entry: an acknowledgment carries a written argument, and that is the thing that would be lost.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-debt-acknowledged-gone/"
+        },
+        {
+            "id": "LINT.DEBT.ACKNOWLEDGMENT_EXPIRED",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.DEBT.ACKNOWLEDGMENT_EXPIRED — the decision to carry this debt was due for review",
+            "summary": "review_at is what keeps an acknowledgment from becoming permanent. This is it doing its job.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-debt-acknowledgment-expired/"
+        },
+        {
+            "id": "LINT.DEBT.LEDGER_UNREADABLE",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.DEBT.LEDGER_UNREADABLE — the account exists and this build cannot act on it",
+            "summary": "Undetermined, never an empty account: a file this build cannot read must not be reported as a project with no debts.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-debt-ledger-unreadable/"
+        },
+        {
+            "id": "LINT.DEBT.NOT_RECORDABLE",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.DEBT.NOT_RECORDABLE — a recording run was asked for from a view that cannot support one",
+            "summary": "--debt=record needs the full pending set. One migration cannot tell an open debt from a settled one.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-debt-not-recordable/"
+        },
+        {
+            "id": "LINT.DEBT.STALE_ENTRY",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.DEBT.STALE_ENTRY — the ledger holds a debt this run no longer owes",
+            "summary": "The project settled a debt and the file has not caught up. Bookkeeping, not a defect.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-debt-stale-entry/"
+        },
+        {
+            "id": "LINT.DEBT.UNRECORDED",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.DEBT.UNRECORDED — this run owes a debt the ledger has never heard of",
+            "summary": "An open end the account does not know about. Reported, never recorded: writing is a decision somebody makes.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-debt-unrecorded/"
+        },
+        {
+            "id": "LINT.INVALID_CONFIG_REFERENCE",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.INVALID_CONFIG_REFERENCE — Your baseline names a rule that does not exist",
+            "summary": "A baseline entry for an unknown rule suppresses nothing while looking like a decision that still holds.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-invalid-config-reference/"
+        },
+        {
+            "id": "LINT.NO_ACTIVE_RULES",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.NO_ACTIVE_RULES — the scope admitted no rule, so nothing was checked",
+            "summary": "A run that checked nothing and a run that found nothing produce the same silence. This finding tells them apart.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-no-active-rules/"
+        },
+        {
+            "id": "LINT.NO_MIGRATIONS_READ",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.NO_MIGRATIONS_READ — the run judged no migration at all",
+            "summary": "`--path` lints the pending migrations, and nothing is pending on a database that has been migrated. This finding is what stops that from reading as a clean run.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-no-migrations-read/"
+        },
+        {
+            "id": "LINT.SERVER_BELOW_FLOOR",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.SERVER_BELOW_FLOOR — the version this run reasons from is below the supported floor",
+            "summary": "The findings were still produced, and they may be wrong in both directions.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-server-below-floor/"
+        },
+        {
+            "id": "LINT.SHADOW.ORPHANS",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.SHADOW.ORPHANS — what the shadow run did with throwaway databases an earlier run left behind",
+            "summary": "A shadow run removes the throwaway databases a killed run never dropped. It says which ones it removed, and which it could not.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-shadow-orphans/"
+        },
+        {
+            "id": "LINT.SKIPPED",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.SKIPPED — the run ended without linting anything",
+            "summary": "Nothing was pending, nothing could be captured, or the path matched no migration. Each reason is named.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-skipped/"
+        },
+        {
+            "id": "LINT.SKIPPED.MISSING_TOOL",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.SKIPPED.MISSING_TOOL — an optional external tool is not installed",
+            "summary": "The rules that needed it did not run. They are named, and the run says so rather than reporting silence.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-skipped-missing-tool/"
+        },
+        {
+            "id": "LINT.SUPPRESSION_DEPRECATED_RULE",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.SUPPRESSION_DEPRECATED_RULE — a suppression names a rule on its way out",
+            "summary": "The entry still works. It points at a check that will stop checking, and this names the rule that replaced it.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-suppression-deprecated-rule/"
+        },
+        {
+            "id": "LINT.SUPPRESSION_TOOL_RULE_UNDESCRIBED",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.SUPPRESSION_TOOL_RULE_UNDESCRIBED — a suppression names a tool rule this build does not describe",
+            "summary": "You may name a rule your installed binary emits without waiting for a release here. It is accepted, and said, because a namespace this package cannot spell-check is where a typo is likeliest.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-suppression-tool-rule-undescribed/"
+        },
+        {
+            "id": "LINT.VERSION_PIN_UNREADABLE",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.VERSION_PIN_UNREADABLE — the pin could not be read, and nothing was assumed instead",
+            "summary": "A malformed assume_server_version is not silently ignored. Version-gated rules report undetermined rather than guessing a version.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-version-pin-unreadable/"
+        },
+        {
+            "id": "LINT.VERSION_SKEW",
+            "source": "runner",
+            "drivers": [],
+            "level": 0,
+            "category": "safety",
+            "severity": null,
+            "confidence": null,
+            "stability": "stable",
+            "title": "LINT.VERSION_SKEW — the pinned version and the server disagree",
+            "summary": "Version-gated rules were applied for the version you pinned, not the one that answered.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/lint-version-skew/"
+        },
+        {
+            "id": "MY.L1.DROP_COLUMN",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L1.DROP_COLUMN — Dropping a column on MySQL commits itself",
+            "summary": "DROP COLUMN deletes the column and its data, and on MySQL no transaction takes it back.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l1-drop-column/"
+        },
+        {
+            "id": "MY.L1.DROP_TABLE",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L1.DROP_TABLE — Dropping a table on MySQL commits itself",
+            "summary": "DROP TABLE is DDL on MySQL, so no transaction takes it back — it is final the instant it runs.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l1-drop-table/"
+        },
+        {
+            "id": "MY.L1.TRUNCATE",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L1.TRUNCATE — TRUNCATE in a migration, where no transaction takes it back",
+            "summary": "TRUNCATE in a migration's up() empties the table with no confirmation and no predicate to limit it.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l1-truncate/"
+        },
+        {
+            "id": "MY.L2.COPY_ALTER_CHARSET",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L2.COPY_ALTER_CHARSET — Character-set conversion that copies the table",
+            "summary": "ALTER TABLE … CONVERT TO CHARACTER SET … re-encodes every value in every string column.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l2-copy-alter-charset/"
+        },
+        {
+            "id": "MY.L2.COPY_ALTER_TYPE",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "MY.L2.COPY_ALTER_TYPE — Column redefinition that rebuilds the table",
+            "summary": "$table->…->change() compiles to ALTER TABLE … MODIFY, and MySQL's MODIFY takes the column's whole definition rather than a delta.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l2-copy-alter-type/"
+        },
+        {
+            "id": "MY.L2.FK_TARGET_NON_UNIQUE",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L2.FK_TARGET_NON_UNIQUE — Foreign key onto a target no unique key covers",
+            "summary": "So this is a deploy that breaks today, on the version this package supports, in the configuration a user gets without doing anything.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l2-fk-target-non-unique/"
+        },
+        {
+            "id": "MY.L2.NO_PRIMARY_KEY",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L2.NO_PRIMARY_KEY — InnoDB table left without a primary key",
+            "summary": "On MySQL a table without a primary key is not a matter of schema taste.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l2-no-primary-key/"
+        },
+        {
+            "id": "MY.L2.OPTIMIZE_TABLE",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L2.OPTIMIZE_TABLE — OPTIMIZE TABLE rebuilds the whole table",
+            "summary": "OPTIMIZE TABLE rebuilds the table, and on a table with a FULLTEXT index the rebuild is a copy that blocks every write.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l2-optimize-table/"
+        },
+        {
+            "id": "MY.L3.ALGORITHM_LOCK_UNEXPRESSIBLE",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L3.ALGORITHM_LOCK_UNEXPRESSIBLE — An operation MySQL will not run online, in a statement that does not say so",
+            "summary": "The statement names neither ALGORITHM= nor LOCK=, the two clauses that would pin what MySQL does.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l3-algorithm-lock-unexpressible/"
+        },
+        {
+            "id": "MY.L3.EXCHANGE_PARTITION_CLAUSE_IGNORED",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L3.EXCHANGE_PARTITION_CLAUSE_IGNORED — An ALGORITHM or LOCK clause MySQL parses and discards",
+            "summary": "Every other ALTER TABLE checks the clause and refuses a contradiction. EXCHANGE PARTITION takes it and does nothing.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l3-exchange-partition-clause-ignored/"
+        },
+        {
+            "id": "MY.L3.MISSING_LOCK_WAIT_TIMEOUT",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L3.MISSING_LOCK_WAIT_TIMEOUT — A migration that waits for a metadata lock without a bound",
+            "summary": "MySQL waits a year by default for a metadata lock, and grants those locks in order — so a stuck schema change also stops the reads queued behind it.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l3-missing-lock-wait-timeout/"
+        },
+        {
+            "id": "MY.L3.MIXED_DDL_DML_NOT_ATOMIC",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L3.MIXED_DDL_DML_NOT_ATOMIC — A migration that changes the schema and then writes data",
+            "summary": "On MySQL, a migration that changes the schema and then writes data is not one operation, whatever you assumed while writing it.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l3-mixed-ddl-dml-not-atomic/"
+        },
+        {
+            "id": "MY.L4.DROP_WITHOUT_DEPLOY_WINDOW",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "MY.L4.DROP_WITHOUT_DEPLOY_WINDOW — A drop breaks whoever is still reading",
+            "summary": "Dropping a table or column breaks any old application version that still references it.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l4-drop-without-deploy-window/"
+        },
+        {
+            "id": "MY.L4.ENUM_CHANGE",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "MY.L4.ENUM_CHANGE — Changing an ENUM's member list",
+            "summary": "MySQL stores an ENUM value as its ordinal position in the member list, not as the string.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l4-enum-change/"
+        },
+        {
+            "id": "MY.L4.EXPAND_WITHOUT_CONTRACT",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "MY.L4.EXPAND_WITHOUT_CONTRACT — A column was added and back-filled, and the one it replaces never dropped",
+            "summary": "On MySQL, expand is the right first step, and only the first. Until the contract step runs, the table carries two columns for one fact and nothing says which is authoritative.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l4-expand-without-contract/"
+        },
+        {
+            "id": "MY.L4.IDENTIFIER_LENGTH",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L4.IDENTIFIER_LENGTH — An identifier over MySQL's limit",
+            "summary": "MySQL refuses the statement with ERROR 1059 and the deploy stops — the rule moves that failure from the deploy to the diff.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l4-identifier-length/"
+        },
+        {
+            "id": "MY.L4.NOT_NULL_WITHOUT_DEFAULT",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "preview",
+            "title": "MY.L4.NOT_NULL_WITHOUT_DEFAULT — The previous release writes rows without the column",
+            "summary": "On MySQL, a column that refuses NULL and has no default fails every INSERT of the old release that leaves it out, with error 1364.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l4-not-null-without-default/"
+        },
+        {
+            "id": "MY.L4.RENAME_WITHOUT_DEPLOY_WINDOW",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "preview",
+            "title": "MY.L4.RENAME_WITHOUT_DEPLOY_WINDOW — The previous release still uses the old name",
+            "summary": "A rename takes effect the moment its statement runs. Every instance still serving the old release reads and writes a name that is gone.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l4-rename-without-deploy-window/"
+        },
+        {
+            "id": "MY.L7.UNBATCHED_MASS_DML",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 7,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "MY.L7.UNBATCHED_MASS_DML — A backfill that nothing bounds",
+            "summary": "On MySQL, a data write in a migration that runs as one statement over however many rows the table holds, under row locks and a growing undo log.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l7-unbatched-mass-dml/"
+        },
+        {
+            "id": "MY.L8.FK_ID_SUFFIX",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 8,
+            "category": "convention",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L8.FK_ID_SUFFIX — A foreign key column Laravel cannot derive a relation from",
+            "summary": "On MySQL, the convention is what makes a relation resolve with nothing written down; departing from it is legal and costs an explicit key at every call site.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l8-fk-id-suffix/"
+        },
+        {
+            "id": "MY.L8.NAMING_SNAKE_CASE",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 8,
+            "category": "convention",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L8.NAMING_SNAKE_CASE — An identifier whose meaning depends on the server it lands on",
+            "summary": "lower_case_table_names differs between a developer machine and a Linux server, so the same migration makes different tables.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l8-naming-snake-case/"
+        },
+        {
+            "id": "MY.L9.VIEW_SELECT_STAR",
+            "source": "rule",
+            "drivers": [
+                "mysql"
+            ],
+            "level": 9,
+            "category": "idiom",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "MY.L9.VIEW_SELECT_STAR — `SELECT *` in a view definition",
+            "summary": "On MySQL, a view over a star freezes its column list at creation, so a column added later never appears — and no migration says so.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/my-l9-view-select-star/"
+        },
+        {
+            "id": "PG.L1.DROP_COLUMN",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L1.DROP_COLUMN — The old app version is still selecting it",
+            "summary": "Dropping a column breaks every running release that still reads it, and the data is not coming back.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l1-drop-column/"
+        },
+        {
+            "id": "PG.L1.DROP_SCHEMA",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L1.DROP_SCHEMA — Dropping a schema is every table in it at once",
+            "summary": "DROP SCHEMA is not scoped to one object, and CASCADE reaches past the schema entirely.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l1-drop-schema/"
+        },
+        {
+            "id": "PG.L1.DROP_TABLE",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L1.DROP_TABLE — Dropping a table is a deploy you cannot undo",
+            "summary": "DROP TABLE takes the rows with it, and CASCADE takes whatever was built on them.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l1-drop-table/"
+        },
+        {
+            "id": "PG.L1.TRUNCATE",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 1,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L1.TRUNCATE — Emptying a table locks out every reader",
+            "summary": "TRUNCATE is not a fast DELETE — it takes a lock nobody can read through, and there is no WHERE clause to have forgotten.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l1-truncate/"
+        },
+        {
+            "id": "PG.L2.CLUSTER",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L2.CLUSTER — CLUSTER locks the table for the whole rewrite",
+            "summary": "CLUSTER rewrites the table in an index's order under an ACCESS EXCLUSIVE lock that blocks every read and write until it finishes.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l2-cluster/"
+        },
+        {
+            "id": "PG.L2.CONSTRAINT_NOT_VALIDATED",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L2.CONSTRAINT_NOT_VALIDATED — Adding a constraint scans every row under a lock",
+            "summary": "ADD CONSTRAINT verifies the whole table before it returns. NOT VALID plus VALIDATE splits that into two cheap halves.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l2-constraint-not-validated/"
+        },
+        {
+            "id": "PG.L2.DROP_INDEX_NOT_CONCURRENT",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L2.DROP_INDEX_NOT_CONCURRENT — Dropping an index locks the table, not the index",
+            "summary": "DROP INDEX takes an ACCESS EXCLUSIVE lock on the table for the duration. CONCURRENTLY does not.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l2-drop-index-not-concurrent/"
+        },
+        {
+            "id": "PG.L2.INDEX_NOT_CONCURRENT",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L2.INDEX_NOT_CONCURRENT — Building an index blocks every write until it finishes",
+            "summary": "CREATE INDEX holds a lock against writes for the whole build. CONCURRENTLY does not — and cannot run in a transaction.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l2-index-not-concurrent/"
+        },
+        {
+            "id": "PG.L2.REFRESH_MATERIALIZED_VIEW_NOT_CONCURRENT",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L2.REFRESH_MATERIALIZED_VIEW_NOT_CONCURRENT — Refreshing a view blocks every read of it",
+            "summary": "REFRESH MATERIALIZED VIEW without CONCURRENTLY holds ACCESS EXCLUSIVE on the view until its query has run again.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l2-refresh-materialized-view-not-concurrent/"
+        },
+        {
+            "id": "PG.L2.REINDEX_NOT_CONCURRENT",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L2.REINDEX_NOT_CONCURRENT — Rebuilding an index blocks every write until it finishes",
+            "summary": "REINDEX without CONCURRENTLY holds SHARE on the table and ACCESS EXCLUSIVE on the index. CONCURRENTLY does not.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l2-reindex-not-concurrent/"
+        },
+        {
+            "id": "PG.L2.SET_NOT_NULL_SCAN",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L2.SET_NOT_NULL_SCAN — Proving no row is null costs a full scan",
+            "summary": "SET NOT NULL reads every row under an ACCESS EXCLUSIVE lock. A not-null constraint added NOT VALID moves that reading under a weak lock.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l2-set-not-null-scan/"
+        },
+        {
+            "id": "PG.L2.TYPE_CHANGE_REWRITE",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "PG.L2.TYPE_CHANGE_REWRITE — A type change can rewrite the entire table",
+            "summary": "Unless the new type is binary-coercible from the old one, ALTER COLUMN TYPE rewrites every row under a lock.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l2-type-change-rewrite/"
+        },
+        {
+            "id": "PG.L2.VACUUM_FULL",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 2,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L2.VACUUM_FULL — VACUUM FULL locks the table for the whole rewrite",
+            "summary": "VACUUM FULL rewrites the table under an ACCESS EXCLUSIVE lock that blocks every read and write until it finishes.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l2-vacuum-full/"
+        },
+        {
+            "id": "PG.L3.CONCURRENTLY_IN_TRANSACTION",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L3.CONCURRENTLY_IN_TRANSACTION — CONCURRENTLY cannot run inside Laravel's transaction",
+            "summary": "PostgreSQL rejects a concurrent index build inside a transaction block, and Laravel opens one for every migration.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l3-concurrently-in-transaction/"
+        },
+        {
+            "id": "PG.L3.MISSING_LOCK_TIMEOUT",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L3.MISSING_LOCK_TIMEOUT — Without it, the migration waits and everything queues behind it",
+            "summary": "A lock_timeout aborts your migration instead of stalling the application. That trade is almost always the right one.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l3-missing-lock-timeout/"
+        },
+        {
+            "id": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L3.MISSING_STATEMENT_TIMEOUT — Bounding how long a step may hold what it took",
+            "summary": "lock_timeout bounds the wait. statement_timeout bounds the hold. A migration needs both.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l3-missing-statement-timeout/"
+        },
+        {
+            "id": "PG.L3.RISKY_OPS_SINGLE_TX",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L3.RISKY_OPS_SINGLE_TX — Locks are held until the whole transaction commits",
+            "summary": "Two locking operations in one migration hold both locks until the last one finishes, not until each one does.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l3-risky-ops-single-tx/"
+        },
+        {
+            "id": "PG.L3.VACUUM_IN_TRANSACTION",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 3,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L3.VACUUM_IN_TRANSACTION — VACUUM cannot run inside Laravel's transaction",
+            "summary": "PostgreSQL refuses VACUUM inside a transaction block, and Laravel opens one for every migration.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l3-vacuum-in-transaction/"
+        },
+        {
+            "id": "PG.L4.CHECK_ENUM_CHANGE",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "PG.L4.CHECK_ENUM_CHANGE — Changing a Laravel enum() column re-checks every row",
+            "summary": "A Laravel enum() is a varchar with a CHECK. Swapping the constraint validates the whole table under a lock and leaves no rolling-deploy window.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-check-enum-change/"
+        },
+        {
+            "id": "PG.L4.CONSTRAINT_VALIDATION_PENDING",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "PG.L4.CONSTRAINT_VALIDATION_PENDING — A constraint was added NOT VALID and never validated",
+            "summary": "NOT VALID is the right first step, and only the first. Until VALIDATE CONSTRAINT runs, the constraint does not hold for the rows that were already there.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-constraint-validation-pending/"
+        },
+        {
+            "id": "PG.L4.DROP_WITHOUT_DEPLOY_WINDOW",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "PG.L4.DROP_WITHOUT_DEPLOY_WINDOW — The previous release is still running",
+            "summary": "A drop takes effect on commit. Every instance still serving the old release starts failing at that moment.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-drop-without-deploy-window/"
+        },
+        {
+            "id": "PG.L4.ENUM_ADD_VALUE",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L4.ENUM_ADD_VALUE — Adding an enum value is a one-way change",
+            "summary": "PostgreSQL has no ALTER TYPE … DROP VALUE, so down() cannot undo it. A CHECK-constrained column can.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-enum-add-value/"
+        },
+        {
+            "id": "PG.L4.ENUM_VALUE_REMOVED",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "PG.L4.ENUM_VALUE_REMOVED — Renaming an enum value rewrites the meaning of stored data",
+            "summary": "Rows already hold the old name. Renaming the value changes what they mean without touching them.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-enum-value-removed/"
+        },
+        {
+            "id": "PG.L4.EXPAND_WITHOUT_CONTRACT",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "PG.L4.EXPAND_WITHOUT_CONTRACT — A column was added and back-filled, and the one it replaces never dropped",
+            "summary": "On PostgreSQL, expand is the right first step, and only the first. Until the contract step runs, the table carries two columns for one fact and nothing says which is authoritative.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-expand-without-contract/"
+        },
+        {
+            "id": "PG.L4.IDENTIFIER_LENGTH",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L4.IDENTIFIER_LENGTH — An identifier over PostgreSQL's limit",
+            "summary": "PostgreSQL does not refuse an over-long name, it truncates it and carries on — so the object exists under a name nobody wrote.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-identifier-length/"
+        },
+        {
+            "id": "PG.L4.NOT_NULL_WITHOUT_DEFAULT",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "preview",
+            "title": "PG.L4.NOT_NULL_WITHOUT_DEFAULT — The previous release writes rows without the column",
+            "summary": "A column that refuses NULL and has no default fails every INSERT of the old release that leaves it out.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-not-null-without-default/"
+        },
+        {
+            "id": "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "preview",
+            "title": "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW — The previous release still uses the old name",
+            "summary": "A rename takes effect on commit. Every instance still serving the old release reads and writes a name that is gone.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-rename-without-deploy-window/"
+        },
+        {
+            "id": "PG.L4.TYPE_NARROWING",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 4,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "PG.L4.TYPE_NARROWING — Making a column smaller can lose what is in it",
+            "summary": "Narrowing asks the server to fit every stored value into a smaller type. It errors, or it truncates.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l4-type-narrowing/"
+        },
+        {
+            "id": "PG.L5.FK_NO_INDEX",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 5,
+            "category": "performance",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L5.FK_NO_INDEX — Foreign key whose referencing column no index covers",
+            "summary": "PostgreSQL indexes the referenced side of a foreign key and not the referencing one, so every delete on the parent scans the child table.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l5-fk-no-index/"
+        },
+        {
+            "id": "PG.L7.TYPE_CHANGE_DROPS_STATISTICS",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 7,
+            "category": "safety",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L7.TYPE_CHANGE_DROPS_STATISTICS — A type change that takes the column's statistics with it",
+            "summary": "Every ALTER COLUMN … TYPE removes the column's planner statistics, a free one too, and nothing prompts autovacuum to put them back.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l7-type-change-drops-statistics/"
+        },
+        {
+            "id": "PG.L7.UNBATCHED_MASS_DML",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 7,
+            "category": "safety",
+            "severity": null,
+            "confidence": "heuristic",
+            "stability": "stable",
+            "title": "PG.L7.UNBATCHED_MASS_DML — A backfill that nothing bounds",
+            "summary": "On PostgreSQL, a data write in a migration that runs as one statement over however many rows the table happens to hold.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l7-unbatched-mass-dml/"
+        },
+        {
+            "id": "PG.L8.FK_ID_SUFFIX",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 8,
+            "category": "convention",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L8.FK_ID_SUFFIX — A foreign key column Laravel cannot derive a relation from",
+            "summary": "On PostgreSQL, the convention is what makes a relation resolve with nothing written down; departing from it is legal and costs an explicit key at every call site.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l8-fk-id-suffix/"
+        },
+        {
+            "id": "PG.L8.NAMING_SNAKE_CASE",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 8,
+            "category": "convention",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L8.NAMING_SNAKE_CASE — An identifier PostgreSQL will not hand back the way you wrote it",
+            "summary": "An unquoted identifier is folded to lower case, so a mixed-case name means one thing quoted and another unquoted.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l8-naming-snake-case/"
+        },
+        {
+            "id": "PG.L9.VIEW_SELECT_STAR",
+            "source": "rule",
+            "drivers": [
+                "pgsql"
+            ],
+            "level": 9,
+            "category": "idiom",
+            "severity": null,
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "PG.L9.VIEW_SELECT_STAR — `SELECT *` in a view definition",
+            "summary": "On PostgreSQL, a view over a star freezes its column list at creation, so a column added later never appears — and no migration says so.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/pg-l9-view-select-star/"
+        },
+        {
+            "id": "SEC.AUTH.PASSWORD_LITERAL_IN_MIGRATION",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 0,
+            "category": "security",
+            "severity": "critical",
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "SEC.AUTH.PASSWORD_LITERAL_IN_MIGRATION — A password written into a migration",
+            "summary": "The credential is now in version control, in every clone, and in the reflog after somebody removes it in a later commit.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-auth-password-literal-in-migration/"
+        },
+        {
+            "id": "SEC.PRIV.GRANT_ADMIN_IN_MIGRATION",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 0,
+            "category": "security",
+            "severity": "medium",
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "SEC.PRIV.GRANT_ADMIN_IN_MIGRATION — A migration grants an administrative privilege",
+            "summary": "FILE, PROCESS, RELOAD, SHUTDOWN, CREATE USER and the dynamic SUPER successors govern the server, not the data. An application account needs none of them.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-priv-grant-admin-in-migration/"
+        },
+        {
+            "id": "SEC.PRIV.GRANT_EXCESSIVE_IN_MIGRATION",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 0,
+            "category": "security",
+            "severity": "medium",
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "SEC.PRIV.GRANT_EXCESSIVE_IN_MIGRATION — A migration grants everything, or the right to grant it on",
+            "summary": "Two shapes that are permanent and invisible once they reach the catalog: every privilege on an object, and the option to hand the privilege to somebody else.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-priv-grant-excessive-in-migration/"
+        },
+        {
+            "id": "SEC.PRIV.GRANT_PUBLIC_IN_MIGRATION",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 0,
+            "category": "security",
+            "severity": "medium",
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "SEC.PRIV.GRANT_PUBLIC_IN_MIGRATION — A migration grants a privilege to PUBLIC",
+            "summary": "The catalog rule finds this after it has been applied. This one finds it in the migration, which is the last moment it is still a decision rather than a state.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-priv-grant-public-in-migration/"
+        },
+        {
+            "id": "SEC.PRIV.GRANT_SCOPE_BROAD_IN_MIGRATION",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 0,
+            "category": "security",
+            "severity": "medium",
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "SEC.PRIV.GRANT_SCOPE_BROAD_IN_MIGRATION — A grant whose scope is a wildcard",
+            "summary": "`ON *.*` reaches every database on the server; `ON db.*` reaches every table in one — including the tables added after this migration ran.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-priv-grant-scope-broad-in-migration/"
+        },
+        {
+            "id": "SEC.PRIV.GRANT_WILDCARD_HOST_IN_MIGRATION",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 0,
+            "category": "security",
+            "severity": "medium",
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "SEC.PRIV.GRANT_WILDCARD_HOST_IN_MIGRATION — A grantee reachable from anywhere",
+            "summary": "In MySQL the host half of an account is an access control, not a label. `'app'@'%'` is the same credentials with that control removed.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-priv-grant-wildcard-host-in-migration/"
+        },
+        {
+            "id": "SEC.PRIV.PROXY_TO_ADMIN_IN_MIGRATION",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 0,
+            "category": "security",
+            "severity": "high",
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "SEC.PRIV.PROXY_TO_ADMIN_IN_MIGRATION — A migration lets an account connect as the server's own",
+            "summary": "GRANT PROXY is permission to BE another account. Onto root or a mysql.* account it hands over every privilege of that account, naming none of them.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-priv-proxy-to-admin-in-migration/"
+        },
+        {
+            "id": "SEC.PRIV.ROUTINE_DEFINER_NO_PATH_IN_MIGRATION",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 0,
+            "category": "security",
+            "severity": "high",
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "SEC.PRIV.ROUTINE_DEFINER_NO_PATH_IN_MIGRATION — A definer routine that was never told where to look",
+            "summary": "The routine runs as its owner while its names resolve against the caller. That is a privilege escalation with no injection and no bug in the function.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-priv-routine-definer-no-path-in-migration/"
+        },
+        {
+            "id": "SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION",
+            "source": "rule",
+            "drivers": [
+                "mysql",
+                "pgsql"
+            ],
+            "level": 0,
+            "category": "security",
+            "severity": "medium",
+            "confidence": "deterministic",
+            "stability": "stable",
+            "title": "SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION — A definer routine whose path does not end with pg_temp",
+            "summary": "The path is pinned, but pg_temp is not its last entry. A temporary table the caller creates then stands in for a name the routine uses, with the privileges of its owner.",
+            "documentation_url": "https://docs.pushery.com/sqlens-for-laravel/rules/sec-priv-routine-definer-unsafe-path-in-migration/"
+        }
+    ],
+    "cases": [
+        {
+            "rule": "GEN.L1.DML_WITHOUT_WHERE",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "DELETE FROM audit_log"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L1.DML_WITHOUT_WHERE",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "GEN.L1.DML_WITHOUT_WHERE",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "delete from \"audit_log\" where \"ctid\" in (select \"audit_log\".\"ctid\" from \"audit_log\" where \"created_at\" < '2025-12-02 00:00:00' limit 1000)"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "GEN.L1.DOWN_MORE_DESTRUCTIVE",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"orders\" add column \"status\" varchar(255) null"
+                    ],
+                    "down": [
+                        "drop table if exists \"orders\""
+                    ]
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L1.DOWN_MORE_DESTRUCTIVE",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "GEN.L1.DOWN_MORE_DESTRUCTIVE",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"orders\" add column \"status\" varchar(255) null"
+                    ],
+                    "down": [
+                        "alter table \"orders\" drop column \"status\""
+                    ]
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "GEN.L3.DML_ON_SCHEMA_CHANGED_TABLE",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"orders\" add column \"status\" varchar(255) null",
+                        "update \"orders\" set \"status\" = 'new'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L1.DML_WITHOUT_WHERE",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "GEN.L3.DML_ON_SCHEMA_CHANGED_TABLE",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "GEN.L3.DML_ON_SCHEMA_CHANGED_TABLE",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"orders\" add column \"status\" varchar(255) null"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "GEN.L4.DOWN_MISSING",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"accounts\" add column \"locale\" varchar(255) null"
+                    ],
+                    "down": []
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "GEN.L4.DOWN_MISSING",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"accounts\" add column \"locale\" varchar(255) null"
+                    ],
+                    "down": [
+                        "alter table \"accounts\" drop column \"locale\""
+                    ]
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L1.DROP_COLUMN",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"customers\" drop column \"legacy_flag\""
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L1.DROP_COLUMN",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.DROP_WITHOUT_DEPLOY_WINDOW",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L1.DROP_COLUMN",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": true,
+                    "up": [
+                        "alter table \"customers\" rename column \"legacy_flag\" to \"legacy_flag_unused\""
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L1.DROP_SCHEMA",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "DROP SCHEMA reporting CASCADE"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L1.DROP_SCHEMA",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L1.DROP_SCHEMA",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": true,
+                    "up": [
+                        "ALTER TABLE reporting.daily_rollups SET SCHEMA archive",
+                        "DROP SCHEMA reporting RESTRICT"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L1.DROP_TABLE",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "drop table \"legacy_events\""
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L1.DROP_TABLE",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.DROP_WITHOUT_DEPLOY_WINDOW",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L1.DROP_TABLE",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": true,
+                    "up": [
+                        "alter table \"legacy_events\" rename to \"legacy_events_deprecated\""
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L1.TRUNCATE",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "TRUNCATE TABLE audit_scratch"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L1.TRUNCATE",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L1.TRUNCATE",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "delete from \"audit_scratch\" where \"ctid\" in (select \"audit_scratch\".\"ctid\" from \"audit_scratch\" where \"created_at\" < '2025-12-02 00:00:00' limit 1000)"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.CLUSTER",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CLUSTER orders USING orders_created_at_index"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.CLUSTER",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.CLUSTER",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ANALYZE orders"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.CONSTRAINT_NOT_VALIDATED",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD CONSTRAINT orders_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES customers (id)"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.CONSTRAINT_NOT_VALIDATED",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.CONSTRAINT_NOT_VALIDATED",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD CONSTRAINT orders_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders VALIDATE CONSTRAINT orders_customer_id_fkey"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.DROP_INDEX_NOT_CONCURRENT",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "DROP INDEX idx_orders_customer_id"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.DROP_INDEX_NOT_CONCURRENT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.DROP_INDEX_NOT_CONCURRENT",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "DROP INDEX CONCURRENTLY idx_orders_customer_id"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.CONCURRENTLY_IN_TRANSACTION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.INDEX_NOT_CONCURRENT",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "create index \"orders_customer_id_index\" on \"orders\" (\"customer_id\")"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.INDEX_NOT_CONCURRENT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.INDEX_NOT_CONCURRENT",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": false,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE INDEX CONCURRENTLY idx_orders_customer_id ON orders (customer_id)"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.REFRESH_MATERIALIZED_VIEW_NOT_CONCURRENT",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "REFRESH MATERIALIZED VIEW order_totals"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.REFRESH_MATERIALIZED_VIEW_NOT_CONCURRENT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.REFRESH_MATERIALIZED_VIEW_NOT_CONCURRENT",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "REFRESH MATERIALIZED VIEW CONCURRENTLY order_totals"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.REINDEX_NOT_CONCURRENT",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "REINDEX INDEX orders_created_at_index"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.REINDEX_NOT_CONCURRENT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.REINDEX_NOT_CONCURRENT",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": false,
+                    "allows_destructive": false,
+                    "up": [
+                        "REINDEX INDEX CONCURRENTLY orders_created_at_index"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.SET_NOT_NULL_SCAN",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ALTER COLUMN email SET NOT NULL"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.SET_NOT_NULL_SCAN",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.SET_NOT_NULL_SCAN",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD CONSTRAINT orders_email_not_null NOT NULL email NOT VALID"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders VALIDATE CONSTRAINT orders_email_not_null"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.TYPE_CHANGE_REWRITE",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ALTER COLUMN total_cents TYPE bigint"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.TYPE_CHANGE_REWRITE",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.TYPE_CHANGE_REWRITE",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"orders\" add column \"total_cents_new\" bigint null"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.VACUUM_FULL",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "VACUUM FULL orders"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.VACUUM_FULL",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.VACUUM_IN_TRANSACTION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L2.VACUUM_FULL",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "VACUUM (ANALYZE) orders"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.VACUUM_IN_TRANSACTION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.CONCURRENTLY_IN_TRANSACTION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE INDEX CONCURRENTLY idx_orders_customer_id ON orders (customer_id)"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.CONCURRENTLY_IN_TRANSACTION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.CONCURRENTLY_IN_TRANSACTION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": false,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE INDEX CONCURRENTLY idx_orders_customer_id ON orders (customer_id)"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD COLUMN notes text"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "SET lock_timeout = '3s'",
+                        "SET statement_timeout = '30s'",
+                        "ALTER TABLE orders ADD COLUMN notes text"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD COLUMN notes text"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "SET lock_timeout = '3s'",
+                        "SET statement_timeout = '30s'",
+                        "ALTER TABLE orders ADD COLUMN notes text"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.RISKY_OPS_SINGLE_TX",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD COLUMN note_a text",
+                        "ALTER TABLE customers ADD COLUMN note_b text"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.RISKY_OPS_SINGLE_TX",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.RISKY_OPS_SINGLE_TX",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD COLUMN note_a text"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.VACUUM_IN_TRANSACTION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "VACUUM ANALYZE orders"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.VACUUM_IN_TRANSACTION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L3.VACUUM_IN_TRANSACTION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": false,
+                    "allows_destructive": false,
+                    "up": [
+                        "VACUUM ANALYZE orders"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.CHECK_ENUM_CHANGE",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders DROP CONSTRAINT orders_status_check",
+                        "ALTER TABLE orders ADD CONSTRAINT orders_status_check CHECK (status IN ('open', 'closed', 'refunded'))"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.CONSTRAINT_NOT_VALIDATED",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.CHECK_ENUM_CHANGE",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.CHECK_ENUM_CHANGE",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD CONSTRAINT orders_status_next CHECK (status IN ('open', 'closed', 'refunded')) NOT VALID"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders VALIDATE CONSTRAINT orders_status_next"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.CONSTRAINT_VALIDATION_PENDING",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD CONSTRAINT orders_customer_fk FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.CONSTRAINT_VALIDATION_PENDING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.CONSTRAINT_VALIDATION_PENDING",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD CONSTRAINT orders_customer_fk FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders VALIDATE CONSTRAINT orders_customer_fk"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.DROP_WITHOUT_DEPLOY_WINDOW",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "DROP TABLE legacy_events"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L1.DROP_TABLE",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.DROP_WITHOUT_DEPLOY_WINDOW",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.DROP_WITHOUT_DEPLOY_WINDOW",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": true,
+                    "up": [
+                        "DROP TABLE legacy_events"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.ENUM_ADD_VALUE",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TYPE order_status ADD VALUE 'refunded'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.ENUM_ADD_VALUE",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.ENUM_ADD_VALUE",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD CONSTRAINT orders_status_check CHECK (status IN ('open', 'closed', 'refunded')) NOT VALID"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders VALIDATE CONSTRAINT orders_status_check"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.ENUM_VALUE_REMOVED",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TYPE order_status RENAME VALUE 'pending' TO 'awaiting'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.ENUM_VALUE_REMOVED",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.ENUM_VALUE_REMOVED",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD CONSTRAINT orders_status_check CHECK (status IN ('open', 'closed', 'awaiting')) NOT VALID"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders VALIDATE CONSTRAINT orders_status_check"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.EXPAND_WITHOUT_CONTRACT",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD COLUMN total_cents bigint"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "UPDATE orders SET total_cents = total * 100 WHERE total_cents IS NULL"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.EXPAND_WITHOUT_CONTRACT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L7.UNBATCHED_MASS_DML",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.EXPAND_WITHOUT_CONTRACT",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD COLUMN total_cents bigint"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "UPDATE orders SET total_cents = total * 100 WHERE total_cents IS NULL"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": true,
+                    "up": [
+                        "ALTER TABLE orders DROP COLUMN total"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L7.UNBATCHED_MASS_DML",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.IDENTIFIER_LENGTH",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "create table \"subscription_billing_adjustments\" (\"customer_reference_number\" varchar(255) not null, \"effective_from_timestamp\" timestamp(0) without time zone not null)",
+                        "create index \"subscription_billing_adjustments_customer_reference_number_effective_from_timestamp_index\" on \"subscription_billing_adjustments\" (\"customer_reference_number\", \"effective_from_timestamp\")"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.IDENTIFIER_LENGTH",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.IDENTIFIER_LENGTH",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "create table \"subscription_billing_adjustments\" (\"customer_reference_number\" varchar(255) not null, \"effective_from_timestamp\" timestamp(0) without time zone not null)",
+                        "create index \"sba_customer_effective_idx\" on \"subscription_billing_adjustments\" (\"customer_reference_number\", \"effective_from_timestamp\")"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.NOT_NULL_WITHOUT_DEFAULT",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"orders\" add column \"status\" varchar(20) not null"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.NOT_NULL_WITHOUT_DEFAULT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.NOT_NULL_WITHOUT_DEFAULT",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"orders\" add column \"status\" varchar(20) not null default 'pending'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"orders\" rename column \"cart_generation\" to \"access_generation\""
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.RENAME_WITHOUT_DEPLOY_WINDOW",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "alter table \"orders\" add column \"access_generation\" integer null"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.TYPE_NARROWING",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ALTER COLUMN total_cents TYPE integer"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L2.TYPE_CHANGE_REWRITE",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L4.TYPE_NARROWING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L4.TYPE_NARROWING",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ADD COLUMN total_cents_int integer"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "UPDATE orders SET total_cents_int = total_cents WHERE total_cents_int IS NULL"
+                    ],
+                    "down": null
+                },
+                {
+                    "within_transaction": true,
+                    "allows_destructive": true,
+                    "up": [
+                        "ALTER TABLE orders DROP COLUMN total_cents"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L7.UNBATCHED_MASS_DML",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L5.FK_NO_INDEX",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "create table \"orders\" (\"id\" bigserial not null primary key)",
+                        "create table \"order_lines\" (\"id\" bigserial not null primary key, \"order_id\" bigint not null)",
+                        "alter table \"order_lines\" add constraint \"order_lines_order_id_foreign\" foreign key (\"order_id\") references \"orders\" (\"id\")"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L5.FK_NO_INDEX",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L5.FK_NO_INDEX",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "create table \"orders\" (\"id\" bigserial not null primary key)",
+                        "create table \"order_lines\" (\"id\" bigserial not null primary key, \"order_id\" bigint not null)",
+                        "alter table \"order_lines\" add constraint \"order_lines_order_id_foreign\" foreign key (\"order_id\") references \"orders\" (\"id\")",
+                        "create index \"order_lines_order_id_index\" on \"order_lines\" (\"order_id\")"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L7.TYPE_CHANGE_DROPS_STATISTICS",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ALTER COLUMN note TYPE text"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L7.TYPE_CHANGE_DROPS_STATISTICS",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L7.TYPE_CHANGE_DROPS_STATISTICS",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "ALTER TABLE orders ALTER COLUMN note TYPE text",
+                        "ANALYZE orders"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L7.UNBATCHED_MASS_DML",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "update \"orders\" set \"status\" = 'new' where \"status\" = 'old'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L7.UNBATCHED_MASS_DML",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L7.UNBATCHED_MASS_DML",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "update \"orders\" set \"status\" = 'new' where \"ctid\" in (select \"orders\".\"ctid\" from \"orders\" where \"status\" = 'old' limit 1000)"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L8.FK_ID_SUFFIX",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "create table \"posts\" (\"id\" bigserial not null primary key, \"author\" bigint not null)",
+                        "alter table \"posts\" add constraint \"posts_author_foreign\" foreign key (\"author\") references \"authors\" (\"id\")"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L5.FK_NO_INDEX",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L8.FK_ID_SUFFIX",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L8.FK_ID_SUFFIX",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "create table \"posts\" (\"id\" bigserial not null primary key, \"author_id\" bigint not null)",
+                        "alter table \"posts\" add constraint \"posts_author_id_foreign\" foreign key (\"author_id\") references \"authors\" (\"id\")",
+                        "create index \"posts_author_id_index\" on \"posts\" (\"author_id\")"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_LOCK_TIMEOUT",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L3.MISSING_STATEMENT_TIMEOUT",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L8.NAMING_SNAKE_CASE",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "create table \"Orders\" (\"id\" bigserial not null primary key, \"createdAt\" timestamp(0) without time zone not null)"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L8.NAMING_SNAKE_CASE",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L8.NAMING_SNAKE_CASE",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "create table \"orders\" (\"id\" bigserial not null primary key, \"created_at\" timestamp(0) without time zone not null)"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L9.VIEW_SELECT_STAR",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE VIEW confirmed_subscribers AS SELECT * FROM subscribers WHERE confirmed_at IS NOT NULL"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "PG.L9.VIEW_SELECT_STAR",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "PG.L9.VIEW_SELECT_STAR",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE VIEW confirmed_subscribers AS SELECT id, email, confirmed_at FROM subscribers WHERE confirmed_at IS NOT NULL"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.AUTH.PASSWORD_LITERAL_IN_MIGRATION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE ROLE app_runtime LOGIN PASSWORD 'hunter2'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.AUTH.PASSWORD_LITERAL_IN_MIGRATION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.AUTH.PASSWORD_LITERAL_IN_MIGRATION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE ROLE app_runtime LOGIN"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_ADMIN_IN_MIGRATION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT FILE ON *.* TO 'app_runtime'@'localhost'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.PRIV.GRANT_ADMIN_IN_MIGRATION",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.PRIV.GRANT_SCOPE_BROAD_IN_MIGRATION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_ADMIN_IN_MIGRATION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT SELECT, INSERT, UPDATE, DELETE ON app.orders TO 'app_runtime'@'localhost'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_EXCESSIVE_IN_MIGRATION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT ALL PRIVILEGES ON orders TO app_runtime"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.PRIV.GRANT_EXCESSIVE_IN_MIGRATION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_EXCESSIVE_IN_MIGRATION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT SELECT, INSERT, UPDATE, DELETE ON orders TO app_runtime"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_PUBLIC_IN_MIGRATION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT SELECT ON orders TO PUBLIC"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.PRIV.GRANT_PUBLIC_IN_MIGRATION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_PUBLIC_IN_MIGRATION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT SELECT ON orders TO app_reader"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_SCOPE_BROAD_IN_MIGRATION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT SELECT ON app.* TO 'app_runtime'@'localhost'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.PRIV.GRANT_SCOPE_BROAD_IN_MIGRATION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_SCOPE_BROAD_IN_MIGRATION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT SELECT ON app.orders TO 'app_runtime'@'localhost'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_WILDCARD_HOST_IN_MIGRATION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT SELECT ON app.orders TO 'app_runtime'@'%'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.PRIV.GRANT_WILDCARD_HOST_IN_MIGRATION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.GRANT_WILDCARD_HOST_IN_MIGRATION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT SELECT ON app.orders TO 'app_runtime'@'10.0.1.5'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.PROXY_TO_ADMIN_IN_MIGRATION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT PROXY ON 'root'@'localhost' TO 'app_runtime'@'app.internal'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.PRIV.PROXY_TO_ADMIN_IN_MIGRATION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.PROXY_TO_ADMIN_IN_MIGRATION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "GRANT PROXY ON 'app_directory'@'localhost' TO 'app_runtime'@'app.internal'"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.ROUTINE_DEFINER_NO_PATH_IN_MIGRATION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE FUNCTION audit_totals() RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN UPDATE orders SET total = 0; END $$"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.PRIV.ROUTINE_DEFINER_NO_PATH_IN_MIGRATION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.ROUTINE_DEFINER_NO_PATH_IN_MIGRATION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE FUNCTION audit_totals() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$ BEGIN UPDATE public.orders SET total = 0; END $$"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION",
+            "example": "bad",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE FUNCTION audit_totals() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$ BEGIN UPDATE public.orders SET total = 0; END $$"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                },
+                {
+                    "rule": "SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION",
+                    "outcome": "fail"
+                }
+            ]
+        },
+        {
+            "rule": "SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION",
+            "example": "good",
+            "migrations": [
+                {
+                    "within_transaction": true,
+                    "allows_destructive": false,
+                    "up": [
+                        "CREATE FUNCTION audit_totals() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$ BEGIN UPDATE public.orders SET total = 0; END $$"
+                    ],
+                    "down": null
+                }
+            ],
+            "findings": [
+                {
+                    "rule": "GEN.L4.DOWN_MISSING",
+                    "outcome": "fail"
+                }
+            ]
+        }
+    ],
+    "exceptions": [
+        {
+            "rule": "GEN.L1.DOWN_DROPS_WHAT_UP_FOUND",
+            "reasons": [
+                "the bad example migration 1 could not be captured (prescan_flagged)",
+                "the good example migration 1 could not be captured (prescan_flagged)"
+            ]
+        }
+    ]
+}

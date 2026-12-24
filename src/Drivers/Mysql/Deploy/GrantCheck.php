@@ -103,7 +103,7 @@ final readonly class GrantCheck implements PreflightCheck
             return CheckResult::pass(self::ID);
         }
 
-        $requirements = RequiredPrivileges::forPending($context->pending, new MysqlTargetlessPrivileges);
+        $requirements = RequiredPrivileges::forPending($context->pending, new MysqlTargetlessPrivileges, new MysqlFurtherPrivileges);
 
         if ($requirements === []) {
             return CheckResult::pass(self::ID);
@@ -167,19 +167,12 @@ final readonly class GrantCheck implements PreflightCheck
 
         $findings = [];
         $unanswered = [];
+        $created = $this->createdBy($requirements);
 
         foreach ($requirements as $requirement) {
             if (! $requirement->isDerived()) {
                 $unanswered[] = $requirement->object.': '.$requirement->undeterminedReason;
 
-                continue;
-            }
-
-            // An index's own name is nothing MySQL grants on: `CREATE INDEX` needs INDEX on the table,
-            // `ALTER TABLE … ADD INDEX` needs ALTER on it, and the table is a requirement of its own.
-            // Measured: a user with ALTER on the table adds the index, and was refused here for
-            // lacking CREATE on the index's name.
-            if ($requirement->objectType === SchemaObjectType::Index && $requirement->class === PrivilegeClass::Create) {
                 continue;
             }
 
@@ -275,7 +268,11 @@ final readonly class GrantCheck implements PreflightCheck
                 continue;
             }
 
-            $findings[] = $this->finding($context, $role, $requirement, $needed, $scope);
+            $finding = $this->finding($context, $role, $requirement, $needed, $scope, in_array($requirement->object, $created, true));
+
+            // Two classes can come down to one right: a table a run empties and drops needs `DROP` for both.
+            // That is one sentence to act on.
+            $findings[$finding->message] = $finding;
         }
 
         // A privilege that is missing for certain decides the run, whatever else stayed unanswered:
@@ -283,12 +280,26 @@ final readonly class GrantCheck implements PreflightCheck
         // waived where a missing privilege must not be. What stayed unanswered is reported once
         // the missing privilege is granted.
         if ($findings !== []) {
-            return CheckResult::fail(self::ID, $findings);
+            return CheckResult::fail(self::ID, array_values($findings));
         }
 
         return $unanswered === []
             ? CheckResult::pass(self::ID)
-            : CheckResult::undetermined(self::ID, UndeterminedReason::PrivilegeCheckIncomplete, implode('; ', $unanswered));
+            : CheckResult::undetermined(self::ID, UndeterminedReason::PrivilegeCheckIncomplete, implode('; ', array_unique($unanswered)));
+    }
+
+    /**
+     * The objects the pending migrations create themselves, by name. None of them is there yet when somebody
+     * reads the finding.
+     *
+     * @param  list<PrivilegeRequirement>  $requirements
+     * @return list<string>
+     */
+    private function createdBy(array $requirements): array
+    {
+        $creations = array_filter($requirements, static fn (PrivilegeRequirement $requirement): bool => $requirement->class === PrivilegeClass::Create);
+
+        return array_values(array_map(static fn (PrivilegeRequirement $creation): string => $creation->object, $creations));
     }
 
     /**
@@ -307,9 +318,13 @@ final readonly class GrantCheck implements PreflightCheck
             // No owner concept on MySQL: `ALTER` is grantable like any other privilege, so the class
             // that exists because PostgreSQL cannot grant it maps onto the ordinary grant here.
             PrivilegeClass::Alter, PrivilegeClass::Ownership => 'ALTER',
-            PrivilegeClass::Drop => 'DROP',
+            // MySQL empties a table by dropping and creating it, so `TRUNCATE` takes `DROP` as well.
+            PrivilegeClass::Drop, PrivilegeClass::Truncate => 'DROP',
             PrivilegeClass::References => 'REFERENCES',
-            PrivilegeClass::Write => 'INSERT',
+            PrivilegeClass::Select => 'SELECT',
+            PrivilegeClass::Insert, PrivilegeClass::Write => 'INSERT',
+            PrivilegeClass::Update => 'UPDATE',
+            PrivilegeClass::Delete => 'DELETE',
             PrivilegeClass::Index => 'INDEX',
             PrivilegeClass::Trigger => 'TRIGGER',
         };
@@ -668,11 +683,15 @@ final readonly class GrantCheck implements PreflightCheck
      * TABLE called `archive` in the default database of whoever runs it: a privilege on an object
      * nobody meant, and the deploy would fail exactly as before.
      *
+     * On a table that does not exist yet MySQL accepts a grant only with `CREATE` among its privileges, so
+     * the suggestion names it for a table the migrations create, a right they need on it anyway.
+     *
      * @param  array{schema: string|null, name: string}|null  $objectScope
      */
-    private function finding(PreflightContext $context, string $role, PrivilegeRequirement $requirement, string $needed, ?array $objectScope): Finding
+    private function finding(PreflightContext $context, string $role, PrivilegeRequirement $requirement, string $needed, ?array $objectScope, bool $created): Finding
     {
         $scope = $requirement->class === PrivilegeClass::Write ? 'INSERT, UPDATE' : $needed;
+        $scope = $created && $requirement->class !== PrivilegeClass::Create ? 'CREATE, '.$scope : $scope;
         $target = $objectScope !== null && in_array($requirement->objectType, [SchemaObjectType::Schema, SchemaObjectType::Database], true)
             ? '`'.str_replace('`', '``', $objectScope['name']).'`.*'
             : $requirement->object;

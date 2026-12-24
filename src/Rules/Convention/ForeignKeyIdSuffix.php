@@ -22,8 +22,9 @@ use Pushery\SQLens\Subjects\SchemaObject;
  *
  * - **audit** reads the `foreign_keys` attribute the catalog attached to the table, which is a list
  *   of real constraints and the columns each one covers;
- * - **lint** judges only a statement whose canonical kind is `add_foreign_key`, and takes its
- *   columns from the statement's own key columns.
+ * - **lint** judges only a statement with a referenced target, which a `REFERENCES` clause gives it
+ *   and nothing else does. It takes the columns from the statement's own key columns and speaks only
+ *   where {@see self::derivesFrom()} knows the intended name.
  *
  * Neither can be satisfied by a name, which is what makes the rule able to fail.
  *
@@ -35,8 +36,8 @@ use Pushery\SQLens\Subjects\SchemaObject;
  * so demanding it of every member of a natural-key reference would report a false positive on
  * exactly the schemas that modeled their keys most carefully.
  *
- * Stated as a limitation on the rule rather than left as a silence: a reader who sees a composite
- * key go unreported should be able to find out that it was skipped on purpose.
+ * The page of the rule says so: a reader who sees a composite key go unreported should be able to
+ * find out that it was skipped on purpose.
  *
  * ## Two cases that need no special handling, measured rather than assumed
  *
@@ -54,7 +55,8 @@ final readonly class ForeignKeyIdSuffix
     /**
      * The suffix a single-column foreign key is expected to end with.
      *
-     * Laravel's relation resolution derives it from the related model's name, so a column that
+     * Laravel derives the key of a `belongsTo()` from the name of the relation method and the key
+     * of the related model, which gives `_id` for a model that keeps the default. A column that
      * departs from it makes every relation on that side explicit — which is legal, and is the cost
      * the rule is naming rather than a defect it is asserting.
      */
@@ -109,20 +111,19 @@ final readonly class ForeignKeyIdSuffix
     /**
      * Whether this column is one whose intended name the convention can DERIVE.
      *
-     * The narrowing that keeps the rule free of false positives, and it was found by the package's
-     * own fixtures rather than reasoned out in advance: a single-column foreign key can legitimately
-     * reference a NATURAL key, and then `_id` is not the convention at all. `tenant_slug` pointing at
-     * `tenants.slug` is named exactly right — it says which column it holds — and a rule demanding
-     * `tenant_id` there would report a correct schema.
+     * The narrowing that keeps `lint` free of false positives: a single-column foreign key can
+     * legitimately reference a natural key, and then `_id` is not the convention at all. `tenant_slug`
+     * pointing at `tenants.slug` is named exactly right — it says which column it holds — and a rule
+     * demanding `tenant_id` there would report a correct schema.
      *
-     * So the rule speaks only where the intended name is unambiguous: the column is the singular of
-     * the referenced table, which is precisely the case where Laravel would have derived
-     * `<column>_id` and the migration wrote `<column>`. Anywhere else — `owner` referencing `users`,
-     * `tenant_slug` referencing `tenants` — the rule would be guessing what the column should have
-     * been called, and a convention rule that guesses is one a project switches off.
+     * So `lint` speaks only where the intended name is unambiguous: the column is the singular of the
+     * referenced table, which is precisely the case where Laravel would have derived `<column>_id` and
+     * the migration wrote `<column>`. Anywhere else — `owner` referencing `users`, `tenant_slug`
+     * referencing `tenants` — it would be guessing what the column should have been called, and a
+     * convention rule that guesses is one a project switches off.
      *
-     * That is a real limit and it is stated rather than hidden: a custom name unrelated to its table
-     * goes unreported.
+     * The catalog path does not ask this, because the constraint it reads names the columns of the key
+     * and not the table they point at. A key `lint` leaves alone here is one `audit` reports.
      */
     public static function derivesFrom(string $column, string $referencedTable): bool
     {

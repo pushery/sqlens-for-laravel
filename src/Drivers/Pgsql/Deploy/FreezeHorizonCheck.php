@@ -606,7 +606,7 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
                     return true;
                 }
 
-                $change = ColumnTypeChange::inCanonical($statement->canonicalSql ?? '');
+                $change = ColumnTypeChange::inCanonical($statement->judgedSql() ?? '');
 
                 return $change instanceof ColumnTypeChange && ($change->hasUsingClause()
                     || ($matrix->classify($change->targetType()) === TypeChangeImpact::Rewrite && ! $change->restatesTheColumn()));

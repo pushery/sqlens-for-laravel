@@ -133,6 +133,26 @@ final readonly class DriverCaptorFactory
     }
 
     /**
+     * A captor that canonicalizes what another captor hands it, the way a capture on the context's
+     * driver does, or the named reason that driver has no capture wiring.
+     *
+     * It serves a reader that holds statements rather than migration files: the statements pass
+     * through the canonicalization a capture applies, so a rule reads them as it reads a capture.
+     * They are read the default way, as a session without settings of its own reads them.
+     */
+    public function canonicalizing(Captor $inner, SubjectContext $context): Captor|DriverResolutionFailure
+    {
+        $canonicalization = $this->canonicalizationFor($context->driver);
+        $formatter = $this->formatterFor($context->driver);
+
+        if (! $canonicalization instanceof DriverCanonicalization || ! $formatter instanceof BindingFormatter) {
+            return DriverResolutionFailure::unknownDriver($context->driver);
+        }
+
+        return CanonicalizingCaptorDecorator::forDriver($inner, $canonicalization, $formatter, $context);
+    }
+
+    /**
      * The EXPECTATION-side builder for a drift comparison, assembled from the same parts the shadow
      * captor uses.
      *

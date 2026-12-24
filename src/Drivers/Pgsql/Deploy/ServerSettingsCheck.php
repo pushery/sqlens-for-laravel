@@ -568,13 +568,15 @@ final readonly class ServerSettingsCheck implements PreflightCheck
 
             $previous = $statement->sequence;
 
-            if ($statement->direction !== MigrationDirection::Up || $statement->canonicalSql === null) {
+            $sql = $statement->judgedSql();
+
+            if ($statement->direction !== MigrationDirection::Up || $sql === null) {
                 continue;
             }
 
             // The same reading PG.L3.MISSING_LOCK_TIMEOUT takes of the same statement, so the preflight
             // and the lint never answer one SET two ways.
-            $set = StrongLockStatements::timeoutSettingIn($statement->canonicalSql, 'lock_timeout');
+            $set = StrongLockStatements::timeoutSettingIn($sql, 'lock_timeout');
 
             if ($set !== null) {
                 if (! $set['local']) {
@@ -600,7 +602,7 @@ final readonly class ServerSettingsCheck implements PreflightCheck
                 continue;
             }
 
-            $digest = new MigrationStatementDigest($statement->sequence, $statement->statementKind, $statement->canonicalSql, $statement->withinTransaction, $statement->targets ?? []);
+            $digest = new MigrationStatementDigest($statement->sequence, $statement->statementKind, $sql, $statement->withinTransaction, $statement->targets ?? []);
 
             if (! StrongLockStatements::takesStrongLock($digest)
                 || ($tables !== [] && array_all($tables, static fn (StatementTarget $table): bool => isset($created[$table->qualifiedName()])))) {

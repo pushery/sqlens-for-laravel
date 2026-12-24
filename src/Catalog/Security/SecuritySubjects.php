@@ -74,15 +74,17 @@ final readonly class SecuritySubjects
 
         // The same reasoning, for the routine side: who may CREATE in which schema is one question
         // about the grant reading, and a routine rule deriving it per routine would ask it once per
-        // definer routine over the same rows.
-        $creators = self::schemaCreators($grants);
+        // definer routine over the same rows. A role with an implicit member is read as that member,
+        // in a grant and as the owner of a routine, because no other role is a member of it.
+        $members = self::implicitMembers($roles);
+        $creators = self::schemaCreators($grants, $members);
 
         return [
             ...array_map(static fn (RoleObject $role): SchemaObject => self::role($role, $rls, $hba, $context, $separation), $roles->roles),
             ...array_map(static fn (GrantObject $grant): SchemaObject => self::grant($grant, $context, $separation, $connected), $grants->grants),
             ...array_map(static fn (RlsState $state): SchemaObject => self::rlsState($state, $bypass, $connected, $context), $rls->states),
             ...array_map(static fn (HbaRule $rule): SchemaObject => self::hbaRule($rule, $context), $hba->rules),
-            ...array_map(static fn (RoutineObject $routine): SchemaObject => self::routine($routine, $creators, $context), $routines->routines),
+            ...array_map(static fn (RoutineObject $routine): SchemaObject => self::routine($routine, $creators, $members, $context), $routines->routines),
         ];
     }
 
@@ -288,14 +290,33 @@ final readonly class SecuritySubjects
     }
 
     /**
-     * Schema name => the grantees who may CREATE in it, from the grant reading alone.
+     * Role name => its one member without a grant, for each role that has one.
+     *
+     * @return array<string, string>
+     */
+    private static function implicitMembers(RoleReading $roles): array
+    {
+        $members = [];
+
+        foreach ($roles->roles as $role) {
+            if ($role->implicitMember !== null) {
+                $members[$role->name] = $role->implicitMember;
+            }
+        }
+
+        return $members;
+    }
+
+    /**
+     * Schema name => the accounts who may CREATE in it, from the grant reading alone.
      *
      * `PUBLIC` arrives as an empty grantee and is kept as `PUBLIC`, because it is the answer that
      * matters most here: a schema anyone may create in is the classic search-path substitution.
      *
+     * @param  array<string, string>  $members  role name => its one member without a grant
      * @return array<string, list<string>>
      */
-    private static function schemaCreators(GrantReading $grants): array
+    private static function schemaCreators(GrantReading $grants, array $members): array
     {
         $creators = [];
 
@@ -308,7 +329,8 @@ final readonly class SecuritySubjects
                 continue;
             }
 
-            $creators[$grant->objectName][] = $grant->grantee === '' ? GrantObject::PUBLIC_GRANTEE : $grant->grantee;
+            $grantee = $grant->grantee === '' ? GrantObject::PUBLIC_GRANTEE : $grant->grantee;
+            $creators[$grant->objectName][] = $members[$grantee] ?? $grantee;
         }
 
         return $creators;
@@ -370,10 +392,12 @@ final readonly class SecuritySubjects
      * finding reaches readers `pg_proc` does not: CI logs, annotations, SARIF, an agent's transcript.
      *
      * @param  array<string, list<string>>  $creators  schema name => who may CREATE in it
+     * @param  array<string, string>  $members  role name => its one member without a grant
      */
-    private static function routine(RoutineObject $routine, array $creators, SubjectContext $context): SchemaObject
+    private static function routine(RoutineObject $routine, array $creators, array $members, SubjectContext $context): SchemaObject
     {
         $path = self::pathSchemas($routine);
+        $owner = $members[$routine->owner] ?? $routine->owner;
 
         // The measurement done once here rather than per rule: which schemas
         // in this routine's own path may somebody other than its owner create in? That is a fact
@@ -383,7 +407,7 @@ final readonly class SecuritySubjects
             $path,
             static fn (string $schema): bool => array_any(
                 $creators[$schema] ?? [],
-                static fn (string $grantee): bool => $grantee !== $routine->owner,
+                static fn (string $grantee): bool => $grantee !== $owner,
             ),
         ));
 

@@ -24,10 +24,10 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  *
  * ## Why a naming convention is worth a rule here
  *
- * Laravel resolves a relation by DERIVING the foreign key's name from the related model — `user_id`
- * for a `User`. A column that departs from it is legal and keeps working, at the price of every
- * relation on that side having to name it explicitly, forever, in code nobody thinks to re-check
- * when the schema changes. That is what this rule names: not a defect, a standing tax.
+ * Laravel derives the key of a `belongsTo()` from the name of the relation method — `user_id` for
+ * `user()`. A column that departs from it is legal and keeps working, at the price of every relation
+ * on that side having to name it explicitly, forever, in code nobody thinks to re-check when the
+ * schema changes. That is what this rule names: not a defect, a standing tax.
  *
  * ## The FK-ness comes from the constraint, never from the name
  *
@@ -35,8 +35,8 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * inferred "this column carries a relation" from `_id` would find only the columns that already
  * satisfy it, and would pass on every schema including the ones it was written for.
  *
- * On MySQL the constraint is what the catalog reports and what the canonical statement
- * kind names, so neither half of this rule can be satisfied by a well-chosen name.
+ * On MySQL the constraint is what the catalog reports and what the referenced target of a
+ * statement stands for, so neither half of this rule can be satisfied by a well-chosen name.
  */
 final class ForeignKeyIdSuffixRule extends AbstractCatalogRule implements DeclaresJudgedObjectTypes, JudgesMigrationStatements
 {

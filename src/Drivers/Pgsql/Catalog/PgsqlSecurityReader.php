@@ -96,6 +96,10 @@ final readonly class PgsqlSecurityReader implements SecurityReader
                 // would make the pairing of a role and its memberships a coincidence of timing.
                 .' coalesce((select pg_catalog.array_agg(g.rolname order by g.rolname) from pg_auth_members m'
                 .'   join pg_roles g on g.oid = m.roleid where m.member = r.oid), array[]::name[]) as memberships,'
+                // The membership `pg_auth_members` has no row for: PostgreSQL counts the owner of the
+                // current database as the member of `pg_database_owner`, and lets nobody else be one.
+                ." case when r.rolname = 'pg_database_owner' then (select pg_catalog.pg_get_userbyid(d.datdba)"
+                .'   from pg_database d where d.datname = pg_catalog.current_database()) end as implicit_member,'
                 // OWNERSHIP, in the same statement for the same reason as the memberships above: it
                 // is a property of the role, and a second round trip would make the pairing a
                 // coincidence of timing.
@@ -172,6 +176,7 @@ final readonly class PgsqlSecurityReader implements SecurityReader
                 // "owns 47 tables" and "owns 1" are different sentences to a reader deciding whether
                 // a role is the one their migrations run as.
                 ownedTables: is_scalar($row->owned_tables ?? null) ? (int) $row->owned_tables : null,
+                implicitMember: $this->nullableText($row, 'implicit_member'),
             );
         }
 

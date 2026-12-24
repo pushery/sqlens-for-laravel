@@ -6,6 +6,7 @@ namespace Pushery\SQLens\Drivers\Pgsql\Deploy;
 
 use Pushery\SQLens\Canonical\Identifier;
 use Pushery\SQLens\Canonical\StatementKind;
+use Pushery\SQLens\Canonical\StringLiteralMask;
 use Pushery\SQLens\Capture\CapturedStatement;
 use Pushery\SQLens\Deploy\PrivilegeClass;
 use Pushery\SQLens\Deploy\PrivilegeRequirement;
@@ -28,17 +29,28 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * - `COMMENT ON TABLE` and `COMMENT ON COLUMN` need ownership of the table. Laravel writes one beside
  *   every `->change()`, next to the `ALTER TABLE` that needs the same ownership.
  * - `CREATE POLICY`, `ALTER POLICY` and `DROP POLICY` need ownership of the table they name.
- * - `ALTER INDEX` needs ownership of the index, which belongs to the owner of its table. Laravel's
- *   `renameIndex()` writes one, and the same answer covers `SET TABLESPACE`, `SET (…)`, the
- *   statistics of a column and `ATTACH PARTITION`. `ALTER INDEX ALL IN TABLESPACE` names no index
- *   and stays unanswered.
+ * - `ALTER INDEX` needs ownership of the index, which belongs to the owner of its table. The same
+ *   answer covers `SET TABLESPACE`, `SET (…)`, the statistics of a column and `ATTACH PARTITION`.
+ *   `RENAME TO`, which Laravel's `renameIndex()` writes, puts a new name into the schema of the index
+ *   and needs `CREATE` on it as well. `ALTER INDEX ALL IN TABLESPACE` names no index and stays
+ *   unanswered.
  * - `CREATE FUNCTION`, `CREATE PROCEDURE`, `CREATE VIEW`, `CREATE MATERIALIZED VIEW` and `CREATE TYPE`
- *   need `CREATE` on the schema the object lands in. Replacing a routine or a view that exists
- *   already needs its ownership as well, which this answer does not ask.
+ *   need `CREATE` on the schema the object lands in. With `OR REPLACE`, a routine or a view that is
+ *   there already needs its ownership as well. A routine is told from its namesakes by its argument
+ *   types, so one whose list holds a type this reading does not follow, `orders.id%TYPE` for one, is
+ *   asked for `CREATE` alone.
  * - `CREATE TRIGGER` needs the `TRIGGER` privilege on the table it is put on, which the table's owner
  *   holds and another role can be given. `DROP TRIGGER` needs ownership of that table.
- * - `DROP FUNCTION`, `DROP PROCEDURE` and `DROP ROUTINE` need ownership of each routine they name,
- *   with its argument types where the statement gives them.
+ * - `DROP FUNCTION`, `DROP PROCEDURE` and `DROP ROUTINE` need ownership of each routine they name, with
+ *   its argument types where the statement gives them, or of the schema it is in. `DROP VIEW` and
+ *   `DROP MATERIALIZED VIEW` need the same for each view.
+ * - `ALTER FUNCTION`, `ALTER PROCEDURE` and `ALTER ROUTINE` need ownership of the routine in every form.
+ *   `RENAME TO` puts a new name into its schema and needs `CREATE` on it as well, and `SET SCHEMA` needs
+ *   `CREATE` on the schema the routine moves to. `OWNER TO` needs the right to take on the new owner with
+ *   `SET ROLE`, and the new owner needs `CREATE` on the schema the routine is in. `LEAKPROOF` and
+ *   `SUPPORT` need a superuser, and a parameter that not every role may set needs one or `SET` on it. For
+ *   these, and for a parameter `USER_PARAMETERS` does not list, the owner is asked and the rest stays
+ *   unanswered.
  * - A plain `SELECT` reads and changes no structure, so it needs nothing this check asks about:
  *   Laravel writes one into the capture of a migration that reads rows, chunks through them or
  *   looks a routine up. A `SELECT` that creates a table with `INTO`, takes a row lock, or calls a
@@ -68,7 +80,35 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
     ];
 
     /** A name, quoted or bare, with the parts that qualify it. */
-    private const string NAME = '(?:"(?:[^"]|"")*"|[^\s."(),;]+)(?:\s*\.\s*(?:"(?:[^"]|"")*"|[^\s."(),;]+))*';
+    public const string NAME = '(?:"(?:[^"]|"")*"|[^\s."(),;]+)(?:\s*\.\s*(?:"(?:[^"]|"")*"|[^\s."(),;]+))*';
+
+    /** The argument list of a routine, whose types may hold parentheses and quoted names of their own. */
+    private const string ARGUMENTS = '(?<arguments>\((?:[^()"]++|"(?:[^"]|"")*"|(?&arguments))*\))';
+
+    /** A word in the declaration of an argument, quoted or bare. */
+    private const string WORD = '(?:"(?:[^"]|"")*"|[a-z_\x80-\xff][\w$\x80-\xff]*+)';
+
+    /** How an argument is passed. */
+    private const string MODE = '(?:IN\s+OUT|INOUT|IN|OUT|VARIADIC)';
+
+    /** A type whose name is more than one word. */
+    private const string LONG_TYPE = '(?:DOUBLE\s+PRECISION|(?:CHARACTER|CHAR|NCHAR|BIT)\s+VARYING'
+        .'|NATIONAL\s+CHAR(?:ACTER)?(?:\s+VARYING)?'
+        .'|TIME(?:STAMP)?(?:\s*\(\s*\d+\s*\))?\s+WITH(?:OUT)?\s+TIME\s+ZONE)';
+
+    /**
+     * One argument of a routine, once the comments are gone and the literals are blanked: how it is passed, its
+     * name, its type and its default. A dollar-quoted string can end the list early, so a default with one is
+     * left out.
+     */
+    private const string ARGUMENT = '/^(?:(?<before>'.self::MODE.')\s+)?'
+        .'(?:(?!(?:'.self::MODE.'|'.self::LONG_TYPE.'|INTERVAL|SETOF)\b)'.self::WORD.'\s+(?:(?<behind>'.self::MODE.')\s+)?)?'
+        .'(?<type>(?:'.self::LONG_TYPE.'|(?!(?:'.self::MODE.'|ARRAY|DEFAULT|SETOF)\b)'.self::WORD.'(?:\s*\.\s*'.self::WORD.')*)'
+        .'(?:\s*\([^()"]*\))?(?:\s*\[\s*\d*\s*\])*)'
+        .'\s*(?:(?:\bDEFAULT\b|=)[^$]*)?$/isD';
+
+    /** One value of a parameter or of an attribute, once the literals of the statement are blanked. */
+    private const string VALUE = '(?:E?\'\'|"(?:[^"]|"")*"|[+-]?[\w.]++)';
 
     public function __construct(
         private PgsqlCanonicalization $canonicalization = new PgsqlCanonicalization,
@@ -76,7 +116,7 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
 
     public function requirementsOf(CapturedStatement $statement): ?array
     {
-        $sql = trim($statement->canonicalSql ?? $statement->rawSql);
+        $sql = $statement->judgedSql() ?? $statement->rawSql;
 
         // Before the kind, because a `DO` block has none: the classifier keeps it unrecognized on
         // purpose, so that no rule takes code it cannot read for a statement that changes nothing.
@@ -165,18 +205,19 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
             return $this->ownershipOf($policy[1]);
         }
 
-        if (preg_match('/^ALTER\s+INDEX\s+(?!ALL\s+IN\s+TABLESPACE\b)(?:IF\s+EXISTS\s+)?('.self::NAME.')/i', $sql, $index) === 1) {
-            return $this->indexOwnershipOf($index[1]);
+        if (preg_match('/^ALTER\s+INDEX\s+(?!ALL\s+IN\s+TABLESPACE\b)(?:IF\s+EXISTS\s+)?('.self::NAME.')\s+(RENAME\s+TO\b)?/i', $sql, $index) === 1) {
+            return $this->alterationOfIndex($index[1], isset($index[2]));
         }
 
         // A routine, a view or a type lands in a schema, and creating one needs CREATE on it. An
         // argument list or a column list ends the name, since a name holds no parenthesis.
-        if (preg_match('/^CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+('.self::NAME.')/i', $sql, $routine) === 1) {
-            return $this->creationOf($routine[1], SchemaObjectType::Routine);
+        if (preg_match('/^CREATE\s+(OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+('.self::NAME.')(.*)$/isD', $sql, $routine) === 1) {
+            return $this->creationOfRoutine($routine[2], $routine[3], $routine[1] !== '');
         }
 
-        if (preg_match('/^CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:TEMP|TEMPORARY)\s+)?(?:RECURSIVE\s+)?VIEW\s+('.self::NAME.')/i', $sql, $view) === 1) {
-            return $this->creationOf($view[1], SchemaObjectType::View);
+        // A temporary view lands in a schema of the session, where it replaces no view of another role.
+        if (preg_match('/^CREATE\s+(OR\s+REPLACE\s+)?((?:TEMP|TEMPORARY)\s+)?(?:RECURSIVE\s+)?VIEW\s+('.self::NAME.')/i', $sql, $view) === 1) {
+            return $this->creationOf($view[3], SchemaObjectType::View, $view[1] !== '' && $view[2] === '');
         }
 
         if (preg_match('/^CREATE\s+MATERIALIZED\s+VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?('.self::NAME.')/i', $sql, $view) === 1) {
@@ -198,7 +239,15 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
         }
 
         if (preg_match('/^DROP\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+(?:IF\s+EXISTS\s+)?(.+?)\s*(?:\b(?:CASCADE|RESTRICT)\b\s*)?;?$/isD', $sql, $routines) === 1) {
-            return $this->routineOwnershipOf($routines[1]);
+            return $this->dropOf($routines[1], SchemaObjectType::Routine);
+        }
+
+        if (preg_match('/^DROP\s+(MATERIALIZED\s+)?VIEW\s+(?:IF\s+EXISTS\s+)?(.+?)\s*(?:\b(?:CASCADE|RESTRICT)\b\s*)?;?$/isD', $sql, $views) === 1) {
+            return $this->dropOf($views[2], $views[1] === '' ? SchemaObjectType::View : SchemaObjectType::MaterializedView);
+        }
+
+        if (preg_match('/^ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+(.+?)\s*;?$/isD', $sql, $alteration) === 1) {
+            return $this->alterationOfRoutine($alteration[1]);
         }
 
         if (preg_match('/^CREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)?("(?:[^"]|"")*"|[^\s"(),;]+)/i', $sql, $extension) === 1) {
@@ -239,37 +288,169 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
     }
 
     /**
-     * Ownership of each routine a `DROP FUNCTION`, `DROP PROCEDURE` or `DROP ROUTINE` names, each with
-     * its argument types where the statement gives them, so an overloaded name asks about the one it
-     * drops. A list that cannot be split into names stays unanswered.
+     * The right to drop each routine or view of the list, a routine with its argument types where the
+     * statement gives them, so an overloaded name asks about the one it drops. A list that cannot be split
+     * into names stays unanswered.
      *
      * @return list<PrivilegeRequirement>|null
      */
-    private function routineOwnershipOf(string $list): ?array
+    private function dropOf(string $list, SchemaObjectType $type): ?array
     {
         $requirements = [];
 
         foreach ($this->topLevelParts($list) as $part) {
-            if (preg_match('/^('.self::NAME.')\s*(\(.*\))?$/sD', trim($part), $routine) !== 1) {
+            if (preg_match('/^('.self::NAME.')\s*(\(.*\))?$/sD', trim($part), $object) !== 1) {
                 return null;
             }
 
-            $identifier = Identifier::parse($routine[1], $this->canonicalization);
+            $identifier = Identifier::parse($object[1], $this->canonicalization);
 
             if (! $identifier instanceof Identifier) {
                 return null;
             }
 
-            $arguments = isset($routine[2]) ? (string) preg_replace(['/\s+/', '/\(\s+/', '/\s+\)/'], [' ', '(', ')'], $routine[2]) : '';
-            $requirements[] = PrivilegeRequirement::of($identifier->canonical().$arguments, SchemaObjectType::Routine, PrivilegeClass::Ownership);
+            $requirements[] = PrivilegeRequirement::of(
+                $identifier->canonical().$this->signature($object[2] ?? ''),
+                $type,
+                PrivilegeClass::Drop,
+            );
         }
 
         return $requirements === [] ? null : $requirements;
     }
 
     /**
-     * The parts of a list split at each comma outside parentheses and quotes, so the comma of a type such as
-     * `numeric(10,2)` stays inside its routine.
+     * The argument list a routine is asked about with: its types alone, or the list as the statement writes it
+     * where this reading does not follow it. Empty where the statement gives none.
+     */
+    private function signature(string $list): string
+    {
+        return $list === '' ? '' : $this->argumentTypes($list) ?? $this->arguments($list);
+    }
+
+    /**
+     * The argument types that tell a routine from its namesakes, in parentheses, or null where an argument is
+     * written in a form this reading does not follow.
+     *
+     * To the server those are the types of what goes into the routine. The name of an argument, its default
+     * and one that only comes out are no part of them, so `(p_id uuid DEFAULT NULL, OUT total bigint)` is
+     * `(uuid)`.
+     */
+    private function argumentTypes(string $list): ?string
+    {
+        $types = [];
+        $arguments = trim(substr($list, 1, -1));
+
+        foreach ($arguments === '' ? [] : $this->topLevelParts($arguments) as $argument) {
+            if (preg_match(self::ARGUMENT, trim($argument), $parts) !== 1) {
+                return null;
+            }
+
+            if (strcasecmp($parts['before'].$parts['behind'], 'OUT') !== 0) {
+                $types[] = $parts['type'];
+            }
+        }
+
+        return $this->arguments('('.implode(', ', $types).')');
+    }
+
+    /**
+     * An argument list with one blank between two words, none inside a parenthesis and every bare word in
+     * lower case, as the server folds it, so that a routine is asked about under one name. A name in quotes
+     * stays as it is.
+     */
+    private function arguments(string $list): string
+    {
+        $quoted = '"(?:[^"]|"")*"(*SKIP)(*FAIL)|';
+        $spaced = (string) preg_replace(['/'.$quoted.'\s+/', '/'.$quoted.'(?<=\() | (?=\))/'], [' ', ''], $list);
+
+        return (string) preg_replace_callback('/'.$quoted.'[A-Z]++/', static fn (array $word): string => strtolower($word[0]), $spaced);
+    }
+
+    /**
+     * What the statement needs that changes a routine, read from the routine's name on.
+     *
+     * Its owner in every form. An action that needs more than the owner, or that no form here names,
+     * leaves an open question beside that one: a role that does not own the routine is told so, and one
+     * that owns it is not certified for the rest.
+     *
+     * @return list<PrivilegeRequirement>|null
+     */
+    private function alterationOfRoutine(string $alteration): ?array
+    {
+        // The value of a parameter is data, and a word inside one is no action.
+        $sql = StringLiteralMask::forDriver($this->canonicalization)->apply($alteration);
+
+        if (preg_match('/^('.self::NAME.')(?:\s*'.self::ARGUMENTS.'\s*|\s+)(.+)$/isD', $sql, $parts) !== 1) {
+            return null;
+        }
+
+        $identifier = Identifier::parse($parts[1], $this->canonicalization);
+
+        if (! $identifier instanceof Identifier) {
+            return null;
+        }
+
+        $arguments = $this->signature($parts[2]);
+        $routine = $identifier->canonical().$arguments;
+        $owned = PrivilegeRequirement::of($routine, SchemaObjectType::Routine, PrivilegeClass::Ownership);
+
+        if (preg_match('/^RENAME\s+TO\b/i', $parts[3]) === 1) {
+            return [$owned, PrivilegeRequirement::createOnSchemaOf($routine, SchemaObjectType::Routine)];
+        }
+
+        // With a string literal in place of the name it sets the search path the routine runs with.
+        if (preg_match('/^SET\s+SCHEMA\s+(?!E?\')('.self::NAME.')$/iD', $parts[3], $schema) === 1) {
+            return [$owned, PrivilegeRequirement::of(
+                $schema[1].'.'.$identifier->name->canonical.$arguments,
+                SchemaObjectType::Routine,
+                PrivilegeClass::Create,
+            )];
+        }
+
+        // The owner is part of this question. PostgreSQL asks for none where the routine is the new owner's already.
+        if (preg_match('/^OWNER\s+TO\s+('.self::NAME.')$/iD', $parts[3], $owner) === 1) {
+            return [PrivilegeRequirement::handOver($routine, SchemaObjectType::Routine, $owner[1])];
+        }
+
+        if ($this->needsTheOwnerAlone($parts[3])) {
+            return [$owned];
+        }
+
+        return [$owned, PrivilegeRequirement::underivable(
+            $routine,
+            SchemaObjectType::Routine,
+            'privilege_requirement_underivable: this statement may need more than the owner of the routine. '
+            .'LEAKPROOF and SUPPORT need a superuser, and a parameter that not every role may set needs one or '
+            .'the SET privilege on it. Whether the role has that was not asked.',
+        )];
+    }
+
+    /**
+     * Whether each action of the list is one that the owner of a routine takes without a further right.
+     *
+     * The whole list has to consist of them, because PostgreSQL refuses the statement at the first action
+     * the role may not take.
+     */
+    private function needsTheOwnerAlone(string $actions): bool
+    {
+        $parameter = '"?(?:'.implode('|', self::USER_PARAMETERS).')\b"?';
+
+        return preg_match(
+            '/^(?:(?:CALLED\s+ON\s+NULL\s+INPUT|RETURNS\s+NULL\s+ON\s+NULL\s+INPUT|STRICT|IMMUTABLE|STABLE|VOLATILE'
+            .'|NOT\s+LEAKPROOF|(?:EXTERNAL\s+)?SECURITY\s+(?:DEFINER|INVOKER)|PARALLEL\s+(?:SAFE|RESTRICTED|UNSAFE)'
+            .'|(?:COST|ROWS)\s+'.self::VALUE
+            .'|SET\s+'.$parameter.'\s*(?:=|\bTO\b)\s*'.self::VALUE.'(?:\s*,\s*'.self::VALUE.')*'
+            .'|SET\s+'.$parameter.'\s+FROM\s+CURRENT|SET\s+TIME\s+ZONE\s+'.self::VALUE
+            .'|RESET\s+(?:ALL|TIME\s+ZONE|'.$parameter.')'
+            .'|(?:NO\s+)?DEPENDS\s+ON\s+EXTENSION\s+'.self::VALUE.'|RESTRICT)(?:\s+|$))+$/iD',
+            $actions,
+        ) === 1;
+    }
+
+    /**
+     * The parts of a list split at each comma outside parentheses, brackets and quotes, so the comma of a type
+     * such as `numeric(10,2)` stays inside its routine, and the one of `ARRAY[1, 2]` inside its default.
      *
      * @return list<string>
      */
@@ -283,9 +464,9 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
         foreach (mb_str_split($list) as $character) {
             if ($character === '"') {
                 $quoted = ! $quoted;
-            } elseif (! $quoted && $character === '(') {
+            } elseif (! $quoted && in_array($character, ['(', '['], true)) {
                 $depth++;
-            } elseif (! $quoted && $character === ')') {
+            } elseif (! $quoted && in_array($character, [')', ']'], true)) {
                 $depth--;
             } elseif (! $quoted && $depth === 0 && $character === ',') {
                 $parts[] = $current;
@@ -309,12 +490,15 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
     }
 
     /** @return list<PrivilegeRequirement>|null */
-    private function indexOwnershipOf(string $index): ?array
+    private function alterationOfIndex(string $index, bool $renamed): ?array
     {
         $identifier = Identifier::parse($index, $this->canonicalization);
 
         return $identifier instanceof Identifier
-            ? [PrivilegeRequirement::of($identifier->canonical(), SchemaObjectType::Index, PrivilegeClass::Ownership)]
+            ? [
+                PrivilegeRequirement::of($identifier->canonical(), SchemaObjectType::Index, PrivilegeClass::Ownership),
+                ...$renamed ? [PrivilegeRequirement::createOnSchemaOf($identifier->canonical(), SchemaObjectType::Index)] : [],
+            ]
             : null;
     }
 
@@ -329,13 +513,49 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
     }
 
     /** @return list<PrivilegeRequirement>|null */
-    private function creationOf(string $name, SchemaObjectType $type): ?array
+    private function creationOf(string $name, SchemaObjectType $type, bool $replaces = false): ?array
     {
         $identifier = Identifier::parse($name, $this->canonicalization);
 
-        return $identifier instanceof Identifier
-            ? [PrivilegeRequirement::of($identifier->canonical(), $type, PrivilegeClass::Create)]
-            : null;
+        return $identifier instanceof Identifier ? $this->created($identifier->canonical(), $type, $replaces) : null;
+    }
+
+    /**
+     * What the creation of a routine needs, read from what follows its name.
+     *
+     * A name can belong to several routines, and the argument types say which of them the statement replaces.
+     * Where they cannot be read, nothing says so, and the statement is asked for CREATE alone.
+     *
+     * @return list<PrivilegeRequirement>|null
+     */
+    private function creationOfRoutine(string $name, string $declaration, bool $replaces): ?array
+    {
+        $identifier = Identifier::parse($name, $this->canonicalization);
+
+        if (! $identifier instanceof Identifier) {
+            return null;
+        }
+
+        // A default is data, and a parenthesis or a comma inside one ends nothing.
+        $masked = StringLiteralMask::forDriver($this->canonicalization)->apply($declaration);
+        $types = preg_match('/^\s*'.self::ARGUMENTS.'/', $masked, $list) === 1 ? $this->argumentTypes($list['arguments']) : null;
+
+        return $types === null
+            ? $this->created($identifier->canonical(), SchemaObjectType::Routine, false)
+            : $this->created($identifier->canonical().$types, SchemaObjectType::Routine, $replaces);
+    }
+
+    /**
+     * CREATE where the object lands and, for a statement that may replace one, the ownership of what it replaces.
+     *
+     * @return list<PrivilegeRequirement>
+     */
+    private function created(string $object, SchemaObjectType $type, bool $replaces): array
+    {
+        return [
+            PrivilegeRequirement::of($object, $type, PrivilegeClass::Create),
+            ...$replaces ? [PrivilegeRequirement::ofWhatIsReplaced($object, $type)] : [],
+        ];
     }
 
     /** A qualified name without its last part, or null for a name that has only one. */

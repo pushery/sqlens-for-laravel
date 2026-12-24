@@ -59,9 +59,8 @@ use Pushery\SQLens\Contracts\DriverCanonicalization;
  * The runtime guards write the statement a query executed into the application's log, where row data
  * reaches readers the database never granted it to. {@see shaped()} is the same walk for that reader:
  * every literal keeps its delimiters and becomes its length, `'alice@example.com'` becoming
- * `'<string(17)>'`, so the log still shows where a value stood and never what it was. The statement
- * is raw rather than canonical there, so this walk also reads comments and dollar quotes, which a
- * canonical statement no longer needs.
+ * `'<string(17)>'`, so the log still shows where a value stood and never what it was. A comment and a
+ * dollar-quoted body can hold a value as well, so this walk also reads those two.
  *
  * {@see coarse()} is what remains for an engine that registered no grammar: without one a quoted value
  * cannot be told from a quoted name, and the only mask that cannot be wrong about where a literal ends

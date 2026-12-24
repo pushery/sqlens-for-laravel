@@ -7,6 +7,7 @@ namespace Pushery\SQLens;
 use Illuminate\Support\ServiceProvider;
 use Pushery\SQLens\Console\ApiSnapshotCommand;
 use Pushery\SQLens\Console\CorpusMeasureCommand;
+use Pushery\SQLens\Console\RuleCorpusCommand;
 
 /**
  * The commands that exist for developing SQLens itself, and are not part of its public surface.
@@ -43,6 +44,7 @@ final class SQLensDevelopmentServiceProvider extends ServiceProvider
     public const array COMMANDS = [
         ApiSnapshotCommand::class,
         CorpusMeasureCommand::class,
+        RuleCorpusCommand::class,
     ];
 
     public function boot(): void

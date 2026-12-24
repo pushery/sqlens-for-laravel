@@ -41,10 +41,10 @@ use Pushery\SQLens\ProjectPath;
  *
  * ## Determinism
  *
- * Every comparison happens on a resolved absolute path, and what a finding CARRIES is the
- * repo-relative one. A dev Mac and a CI container disagree about the absolute prefix and agree about
- * everything after it, so the finding text is identical on both — which is what lets a baseline
- * written on one machine match on the other.
+ * Every comparison happens on an absolute path, resolved on disk unless {@see self::asWritten()}
+ * built the binding, and what a finding CARRIES is the repo-relative one. A dev Mac and a CI container
+ * disagree about the absolute prefix and agree about everything after it, so the finding text is
+ * identical on both — which is what lets a baseline written on one machine match on the other.
  */
 final readonly class PathBinding
 {
@@ -52,12 +52,28 @@ final readonly class PathBinding
      * @param  list<string>  $migrationPaths  the registered migration paths, resolved once by the caller
      * @param  string  $projectRoot  the repository root, for the relative path a finding shows
      * @param  bool  $includeVendorMigrations  whether a migration under `vendor/` counts as one
+     * @param  bool  $onDisk  whether the paths are looked up on disk, or compared as they are written
      */
     public function __construct(
         private array $migrationPaths,
         private string $projectRoot,
         private bool $includeVendorMigrations = false,
+        private bool $onDisk = true,
     ) {}
+
+    /**
+     * The binding for migrations that exist as statements and not as files.
+     *
+     * The rule corpus judges the statements of an example under a path no disk carries, so there is
+     * nothing to look up: a path counts as it is written, anchored at the project root. The dependency
+     * tree is found on disk, so it is not asked about either.
+     *
+     * @param  list<string>  $migrationPaths
+     */
+    public static function asWritten(array $migrationPaths, string $projectRoot): self
+    {
+        return new self($migrationPaths, $projectRoot, includeVendorMigrations: true, onDisk: false);
+    }
 
     /**
      * The binding for one source file, or {@see OriginBinding::Unknown} when there is no file.
@@ -77,7 +93,8 @@ final readonly class PathBinding
         // A path that does not exist on disk is unknown rather than not-a-migration. The two cases
         // it covers are a file that was deleted between capture and judgment, and a synthetic
         // subject built by a test or a tool — and calling either of them "not a migration" would
-        // silence a path-bound rule on evidence nobody has.
+        // silence a path-bound rule on evidence nobody has. A tool that knows what its statements
+        // stand for says so through asWritten().
         if ($resolved === null) {
             return OriginBinding::Unknown;
         }
@@ -102,10 +119,19 @@ final readonly class PathBinding
         return ProjectPath::relative($path, $this->projectRoot);
     }
 
-    /** The absolute, symlink-resolved path, or null when it does not exist. */
-    private function resolve(string $sourceFile): ?string
+    /**
+     * The absolute path a given one stands for: resolved through its symlinks, or null when nothing
+     * is there. A binding built by {@see self::asWritten()} keeps it as written.
+     */
+    private function resolve(string $path): ?string
     {
-        $real = realpath(ProjectPath::anchored($sourceFile, $this->projectRoot));
+        $anchored = ProjectPath::anchored($path, $this->projectRoot);
+
+        if (! $this->onDisk) {
+            return $anchored;
+        }
+
+        $real = realpath($anchored);
 
         return $real === false ? null : $real;
     }
@@ -122,9 +148,9 @@ final readonly class PathBinding
     private function withinRegisteredPath(string $resolved): bool
     {
         foreach ($this->migrationPaths as $path) {
-            $base = realpath(ProjectPath::anchored($path, $this->projectRoot));
+            $base = $this->resolve($path);
 
-            if ($base === false) {
+            if ($base === null) {
                 continue;
             }
 

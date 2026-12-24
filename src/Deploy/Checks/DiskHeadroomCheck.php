@@ -253,7 +253,7 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
                 continue;
             }
 
-            if (preg_match('/\bselect\b/i', $statement->canonicalSql ?? $statement->rawSql) === 1) {
+            if (preg_match('/\bselect\b/i', $statement->judgedSql() ?? $statement->rawSql) === 1) {
                 continue;
             }
 

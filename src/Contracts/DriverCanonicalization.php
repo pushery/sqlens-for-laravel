@@ -52,7 +52,8 @@ interface DriverCanonicalization
      * engines, plus `#` for MySQL. An opener is matched literally, so an engine that
      * needs a particular character after one lists each form it accepts: MySQL's `--`
      * opens a comment only before whitespace, and it is declared as `-- `, `--\t` and
-     * the other whitespace forms rather than as `--`.
+     * the other whitespace forms rather than as `--`. Declaring `--\r` says as well that a
+     * carriage return ends no line comment there. Without it, one does, as on PostgreSQL.
      *
      * @return list<string>
      */

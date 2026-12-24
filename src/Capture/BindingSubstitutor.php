@@ -6,7 +6,9 @@ namespace Pushery\SQLens\Capture;
 
 use BackedEnum;
 use DateTimeInterface;
+use Pushery\SQLens\Canonical\CommentScan;
 use Pushery\SQLens\Canonical\QuotedSpan;
+use Pushery\SQLens\Canonical\ScanAt;
 use Pushery\SQLens\Contracts\BindingFormatter;
 use Pushery\SQLens\Contracts\DriverCanonicalization;
 
@@ -26,7 +28,8 @@ use Pushery\SQLens\Contracts\DriverCanonicalization;
  * `??` is PDO's escape for a `?` the server receives as SQL, which is how the
  * jsonb `?`, `?|` and `?&` operators reach PostgreSQL. And a statement without
  * bindings has nothing to fill: one that ran that way went through `PDO::exec()`,
- * which sends a `?` on as SQL.
+ * which sends a `?` on as SQL. Which `?` of a statement for PostgreSQL takes which
+ * value is PDO's to say as well, by the rules {@see PdoQuestionMarks} holds.
  *
  * Anything that cannot be rendered faithfully comes back as a failure with a
  * named reason. Guessing would produce a string that reads like the statement the
@@ -51,23 +54,35 @@ final readonly class BindingSubstitutor
     public function substitute(string $sql, array $bindings): string|SubstitutionFailure
     {
         $marks = $this->questionMarks($sql);
-        $positions = array_keys(array_filter($marks, static fn (bool $escaped): bool => ! $escaped));
+        $numbers = array_filter($marks, static fn (?int $number): bool => $number !== null);
 
-        // Bindings with no placeholder to fill are named ones (`:id`), or a text that
-        // carries its values already, and neither is substituted here. Without
-        // bindings, every `?` is SQL.
-        $fill = $positions !== [] && $bindings !== [];
+        // Without bindings, every `?` is SQL. Bindings beside no `?` at all are named ones
+        // (`:id`), or the text carries its values already, and neither is substituted here.
+        // Bindings whose every `?` stands in a comment or a literal look the same from here,
+        // and their statement goes on as it was written.
+        $fill = $numbers !== [] && $bindings !== [];
 
-        if ($fill && count($positions) !== count($bindings)) {
-            return SubstitutionFailure::countMismatch(count($positions), count($bindings));
+        if ($fill) {
+            $last = max([0, ...$numbers]);
+
+            if ($last !== count($bindings)) {
+                return SubstitutionFailure::countMismatch($last, count($bindings));
+            }
+
+            // PostgreSQL wants to know the type of every number up to the last one it reads. It cannot
+            // tell the type of one it never reads, and refuses the statement.
+            $unread = array_diff(range(1, $last), $numbers);
+
+            if ($unread !== []) {
+                return SubstitutionFailure::bindingNeverRead(min($unread));
+            }
         }
 
         $out = '';
         $cursor = 0;
-        $index = 0;
 
-        foreach ($marks as $offset => $escaped) {
-            if ($escaped) {
+        foreach ($marks as $offset => $number) {
+            if ($number === null) {
                 // PDO's escape: the server receives one `?`.
                 $out .= substr($sql, $cursor, $offset - $cursor).'?';
                 $cursor = $offset + 2;
@@ -75,11 +90,11 @@ final readonly class BindingSubstitutor
                 continue;
             }
 
-            if (! $fill) {
+            if (! $fill || $number === 0) {
                 continue;
             }
 
-            $literal = $this->literalFor($bindings[$index], $index + 1);
+            $literal = $this->literalFor($bindings[$number - 1], $number);
 
             if ($literal instanceof SubstitutionFailure) {
                 return $literal;
@@ -87,19 +102,57 @@ final readonly class BindingSubstitutor
 
             $out .= substr($sql, $cursor, $offset - $cursor).$literal;
             $cursor = $offset + 1;
-            $index++;
         }
 
         return $out.substr($sql, $cursor);
     }
 
     /**
-     * Every `?` outside a literal, by offset: true where it opens PDO's `??` escape,
-     * false where it is a placeholder.
+     * The `?` of a statement, by offset: the number of the binding one takes, 0 for one that takes
+     * none, and null for PDO's escape `??`.
+     *
+     * MySQL finds the placeholders of a statement itself. On PostgreSQL PDO finds and numbers them,
+     * by rules of its own ({@see PdoQuestionMarks}), and the server reads what PDO made of the
+     * statement. It does not read a number PDO wrote into what it takes for a comment or a literal,
+     * as in the outer one of two nested comments, which PDO ends with the inner one. And a `?` PDO
+     * passed over reaches the server as it is, and takes no value.
+     *
+     * @return array<int, int<0, max>|null>
+     */
+    private function questionMarks(string $sql): array
+    {
+        $read = $this->readAsSql($sql);
+        $found = $this->syntax->supportsDollarQuotedStrings() ? PdoQuestionMarks::in($sql) : $read;
+        $marks = array_fill_keys(array_keys($read), 0);
+        $number = 0;
+
+        foreach ($found as $offset => $escaped) {
+            if (! $escaped) {
+                $number++;
+            }
+
+            $marks[$offset] = match (true) {
+                $escaped => null,
+                isset($read[$offset]) => $number,
+                default => 0,
+            };
+        }
+
+        ksort($marks);
+
+        return $marks;
+    }
+
+    /**
+     * Every `?` the server reads as a part of the statement, by offset: true where it opens a `??`.
      *
      * A `?` inside a string literal or a quoted identifier is DATA, not a placeholder.
      * Substituting it would corrupt the statement in a way that still parses — the
      * worst kind of wrong, because nothing downstream would flag it.
+     *
+     * A comment holds neither a placeholder nor a literal: a `?` in one is not counted, and an
+     * apostrophe in one opens nothing. The text of a comment the server runs is a part of the
+     * statement, so a `?` there is a placeholder like any other.
      *
      * A literal ends where the driver's syntax ends it, a MySQL backslash escape
      * included: Laravel writes a MySQL column comment through `addslashes()`, so
@@ -107,41 +160,23 @@ final readonly class BindingSubstitutor
      *
      * @return array<int, bool>
      */
-    private function questionMarks(string $sql): array
+    private function readAsSql(string $sql): array
     {
-        $marks = [];
+        $comments = new CommentScan($sql, $this->syntax);
         $length = strlen($sql);
-        $delimiters = $this->syntax->stringLiteralDelimiters();
-        $identifierQuote = $this->syntax->quotingCharacter();
-        $backslashEscapes = $this->syntax->usesBackslashStringEscapes();
-        $i = 0;
+        $marks = [];
+        $at = 0;
 
-        while ($i < $length) {
-            $char = $sql[$i];
+        while ($at < $length) {
+            $end = $comments->endOfOneAt($at) ?? QuotedSpan::endOfOneAt($sql, $at, $this->syntax);
 
-            // An unterminated literal or identifier quotes the rest, so a stray `?`
-            // after it is not mistaken for a placeholder.
-            if (in_array($char, $delimiters, true)) {
-                $i = QuotedSpan::endOfLiteral($sql, $i, $char, $backslashEscapes) ?? $length;
-
-                continue;
-            }
-
-            if ($char === $identifierQuote) {
-                $i = QuotedSpan::endOfQuotedIdentifier($sql, $i, $char) ?? $length;
-
-                continue;
-            }
-
-            if ($char === '?') {
+            if ($end === null && $sql[$at] === '?') {
                 // `??` is two characters and one mark.
-                $marks[$i] = ($sql[$i + 1] ?? '') === '?';
-                $i += $marks[$i] ? 2 : 1;
-
-                continue;
+                $marks[$at] = ScanAt::startsWith($sql, $at, '??');
+                $end = $at + ($marks[$at] ? 2 : 1);
             }
 
-            $i++;
+            $at = $end ?? $at + 1;
         }
 
         return $marks;
