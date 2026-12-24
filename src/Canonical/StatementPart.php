@@ -25,7 +25,7 @@ final readonly class StatementPart
     public function __construct(
         /** The piece itself, trimmed exactly as `split()` trims a statement. */
         public string $text,
-        /** What it is — SQL the server runs, or a directive only the client reads. */
+        /** What it is — SQL the server runs, a directive only the client reads, or comments alone. */
         public StatementPartKind $kind,
     ) {}
 

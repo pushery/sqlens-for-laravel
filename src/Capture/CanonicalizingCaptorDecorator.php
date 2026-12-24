@@ -10,11 +10,14 @@ use Pushery\SQLens\Canonical\CanonicalizationPipeline;
 use Pushery\SQLens\Canonical\Canonicalizer;
 use Pushery\SQLens\Canonical\CanonicalStatement;
 use Pushery\SQLens\Canonical\CatalogRead;
+use Pushery\SQLens\Canonical\CommentFreeStatement;
 use Pushery\SQLens\Canonical\Fingerprint;
 use Pushery\SQLens\Canonical\RawStatement;
 use Pushery\SQLens\Canonical\Stages\StatementSplitter;
 use Pushery\SQLens\Canonical\StatementKind;
 use Pushery\SQLens\Canonical\StatementOrigin;
+use Pushery\SQLens\Canonical\StatementPart;
+use Pushery\SQLens\Canonical\StatementPartKind;
 use Pushery\SQLens\Contracts\BindingFormatter;
 use Pushery\SQLens\Contracts\Captor;
 use Pushery\SQLens\Contracts\DriverCanonicalization;
@@ -169,7 +172,7 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
                     );
                 }
 
-                $catalog = $result->mode === CaptureMode::Pretend ? CatalogRead::in($rendered->canonicalSql ?? '', $this->syntax) : null;
+                $catalog = $result->mode === CaptureMode::Pretend ? CatalogRead::in($rendered->judgedSql() ?? '', $this->syntax) : null;
 
                 if ($catalog !== null) {
                     return $this->undetermined(
@@ -224,6 +227,10 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
      * becomes several, each carrying its own text as the raw form: the bindings are inlined by then,
      * and a statement of a batch has no grammar output of its own to keep apart from them.
      *
+     * Comments that stand apart from the statements, behind the semicolon of the last one for example,
+     * are no statement to the server and none here. A single statement keeps the entry, and only the
+     * text to canonicalize goes without them. An entry that is comments and nothing else stays whole.
+     *
      * An entry the splitter cannot read stays whole, and the canonicalization decides about it as it
      * decides about any single statement. The splitter is stricter than the canonicalization on one
      * point: it refuses a literal that never closes, where the canonicalization reads it to the end of
@@ -247,23 +254,31 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
             return $substituted;
         }
 
-        $parts = new StatementSplitter()->split($substituted, $this->syntax);
+        $parts = new StatementSplitter()->splitParts($substituted, $this->syntax);
 
-        if ($parts instanceof CanonicalizationFailure || count($parts) < 2) {
+        if ($parts instanceof CanonicalizationFailure) {
             return [[$statement, $substituted]];
         }
 
+        $statements = array_values(array_filter($parts, static fn (StatementPart $part): bool => $part->isSql()));
+
+        if (count($statements) < 2) {
+            $commented = array_any($parts, static fn (StatementPart $part): bool => $part->kind === StatementPartKind::Comment);
+
+            return [[$statement, $commented && $statements !== [] ? $statements[0]->text : $substituted]];
+        }
+
         return array_map(
-            static fn (string $part): array => [new CapturedStatement(
-                rawSql: $part,
+            static fn (StatementPart $part): array => [new CapturedStatement(
+                rawSql: $part->text,
                 bindings: [],
                 sequence: $statement->sequence,
                 direction: $statement->direction,
                 withinTransaction: $statement->withinTransaction,
                 connectionName: $statement->connectionName,
                 driver: $statement->driver,
-            ), $part],
-            $parts,
+            ), $part->text],
+            $statements,
         );
     }
 
@@ -271,35 +286,38 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
      * Canonicalize one statement from its text with the bindings inlined, returning the enriched
      * statement or the reason it could not be rendered.
      *
+     * A statement with a comment has two canonical forms. The one as written keeps the comment, and a
+     * finding is told apart by it. The one without it is what the server runs, so the rules and the
+     * checks judge that one and quote it, and the classification is read from it.
+     *
      * The text travels beside the statement as a string rather than being read back off its nullable
      * field, so there is never raw grammar output with placeholders in it to fall back to.
      */
     private function canonicalizeStatement(CaptureResult $result, CapturedStatement $statement, string $substituted): CapturedStatement|CanonicalizationFailure
     {
-        $raw = new RawStatement(
-            sql: $substituted,
-            origin: new StatementOrigin(
-                file: $result->file,
-                migrationClass: $result->migrationClass,
-                statementIndex: $statement->sequence,
-                direction: $statement->direction,
-            ),
-            withinTransaction: $statement->withinTransaction,
-        );
+        $written = $this->canonicalFormOf($result, $statement, $substituted);
+        $uncommented = CommentFreeStatement::of($substituted, $this->syntax);
 
-        $canonical = $this->canonicalizer->canonicalizeRaw($raw, $this->context);
+        // An entry of comments alone has nothing the server would run, so it is judged as written.
+        $canonical = in_array($uncommented, ['', trim($substituted)], true)
+            ? $written
+            : $this->canonicalFormOf($result, $statement, $uncommented);
 
         if (! $canonical instanceof CanonicalStatement) {
             return $canonical;
         }
 
+        // A statement that stands whole in a comment the server runs has no word outside of one, and
+        // so no form of its own as it was written.
+        $written = $written instanceof CanonicalStatement ? $written : $canonical;
+
         $enriched = $statement
             ->withSubstitutedSql($substituted)
-            ->withCanonicalSql($canonical->canonicalSql)
+            ->withCanonicalSql($written->canonicalSql, $canonical->canonicalSql === $written->canonicalSql ? null : $canonical->canonicalSql)
             // The whole canonical form, kind and targets included, so a finding about this statement
             // is told apart from one about another by what the statement is, not by where it sits.
             // The identity variant, so the form version moving does not move the identity with it.
-            ->withExcerpt(Fingerprint::forFindingIdentity($canonical))
+            ->withExcerpt(Fingerprint::forFindingIdentity($written))
             // The RESOLVED transaction mode, not the migrator flag it started from. The
             // resolver can land on Undetermined — an explicit transaction opening inside
             // the migrator's, an unbalanced marker — and a lock-hygiene rule that only
@@ -315,5 +333,20 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
         return $kind instanceof StatementKind && $canonical->targets !== null
             ? $enriched->withClassification($kind, $canonical->targets, $canonical->keyColumns, $canonical->columnDefinitions, $canonical->actions)
             : $enriched;
+    }
+
+    /** One text of a captured statement in its canonical form, or the reason it has none. */
+    private function canonicalFormOf(CaptureResult $result, CapturedStatement $statement, string $sql): CanonicalStatement|CanonicalizationFailure
+    {
+        return $this->canonicalizer->canonicalizeRaw(new RawStatement(
+            sql: $sql,
+            origin: new StatementOrigin(
+                file: $result->file,
+                migrationClass: $result->migrationClass,
+                statementIndex: $statement->sequence,
+                direction: $statement->direction,
+            ),
+            withinTransaction: $statement->withinTransaction,
+        ), $this->context);
     }
 }

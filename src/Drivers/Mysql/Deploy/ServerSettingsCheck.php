@@ -403,13 +403,15 @@ final readonly class ServerSettingsCheck implements PreflightCheck
         $locking = 0;
 
         foreach ($statements as $index => $statement) {
-            if ($statement->direction !== MigrationDirection::Up || $statement->canonicalSql === null) {
+            $sql = $statement->judgedSql();
+
+            if ($statement->direction !== MigrationDirection::Up || $sql === null) {
                 continue;
             }
 
             // The same reading MY.L3.MISSING_LOCK_WAIT_TIMEOUT takes of the same statement, so the
             // preflight and the lint never answer one SET two ways.
-            $setting = MetadataLockStatements::sessionTimeoutIn($statement->canonicalSql, 'lock_wait_timeout');
+            $setting = MetadataLockStatements::sessionTimeoutIn($sql, 'lock_wait_timeout');
 
             if ($setting !== null) {
                 $bounded[$statement->connectionName] = $setting['seconds'] !== null && $setting['seconds'] <= self::LOCK_WAIT_CEILING_SECONDS;
@@ -430,7 +432,7 @@ final readonly class ServerSettingsCheck implements PreflightCheck
                 continue;
             }
 
-            $digest = new MigrationStatementDigest($index, $statement->statementKind, $statement->canonicalSql, $statement->withinTransaction, $statement->targets ?? []);
+            $digest = new MigrationStatementDigest($index, $statement->statementKind, $sql, $statement->withinTransaction, $statement->targets ?? []);
 
             if (! MetadataLockStatements::takesMetadataLock($digest)
                 || ($tables !== [] && array_all($tables, static fn (StatementTarget $table): bool => isset($created[$table->qualifiedName()])))) {

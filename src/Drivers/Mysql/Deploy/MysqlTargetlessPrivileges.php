@@ -39,7 +39,8 @@ final readonly class MysqlTargetlessPrivileges implements TargetlessPrivileges
             return null;
         }
 
-        $setting = (string) preg_replace('/^SET\s+/i', '', trim($statement->canonicalSql ?? $statement->rawSql));
+        $sql = $statement->judgedSql() ?? $statement->rawSql;
+        $setting = (string) preg_replace('/^SET\s+/i', '', $sql);
 
         if (preg_match('/^(?:NAMES|CHARACTER\s+SET|CHARSET|(?:SESSION\s+|LOCAL\s+)?TRANSACTION)\b/i', $setting) === 1) {
             return [];

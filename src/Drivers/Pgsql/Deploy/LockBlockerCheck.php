@@ -264,7 +264,7 @@ final readonly class LockBlockerCheck implements PreflightCheck
         $reindexedIndexes = [];
 
         foreach ($context->pending->statements as $statement) {
-            $concurrent = stripos($statement->canonicalSql ?? $statement->rawSql, 'concurrently') !== false;
+            $concurrent = stripos($statement->judgedSql() ?? $statement->rawSql, 'concurrently') !== false;
 
             if ($statement->statementKind === StatementKind::DropIndex) {
                 // `DROP INDEX CONCURRENTLY` takes no lock that blocks the table, so only the plain
@@ -316,7 +316,7 @@ final readonly class LockBlockerCheck implements PreflightCheck
 
             // Validating a constraint or changing a maintenance storage parameter takes SHARE UPDATE
             // EXCLUSIVE, which a session holding a read or a write does not delay, so it is no target.
-            if (ShareUpdateExclusiveAlter::only($statement->statementKind, $statement->canonicalSql ?? '')) {
+            if (ShareUpdateExclusiveAlter::only($statement->statementKind, $statement->judgedSql() ?? '')) {
                 continue;
             }
 
@@ -383,7 +383,7 @@ final readonly class LockBlockerCheck implements PreflightCheck
     {
         return in_array($statement->statementKind, [StatementKind::AddConstraint, StatementKind::AddForeignKey], true)
             && $statement->actions === []
-            && preg_match('/\bFOREIGN\s+KEY\b/i', $statement->canonicalSql ?? '') === 1;
+            && preg_match('/\bFOREIGN\s+KEY\b/i', $statement->judgedSql() ?? '') === 1;
     }
 
     /**
@@ -427,7 +427,7 @@ final readonly class LockBlockerCheck implements PreflightCheck
             // Read off the SQL rather than off a flag, because `CONCURRENTLY` is not a separate
             // statement kind — it is a modifier on the same one, and the classification does not
             // split them.
-            if (stripos($statement->canonicalSql ?? $statement->rawSql, 'concurrently') !== false) {
+            if (stripos($statement->judgedSql() ?? $statement->rawSql, 'concurrently') !== false) {
                 return true;
             }
         }

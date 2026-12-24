@@ -2174,6 +2174,12 @@
                 "url": "https://www.postgresql.org/support/security/CVE-2018-1058/",
                 "applies_to": "PostgreSQL 18 (the advisory predates it; the mechanism is unchanged)",
                 "note": "The project's own advisory on an uncontrolled search_path element. It is cited here for the half the sibling rule does not cover: the hazard is not the absence of a path but the presence of a WRITABLE schema in whatever path resolves, which a pinned path can carry just as well as an inherited one."
+            },
+            {
+                "type": "doc",
+                "url": "https://www.postgresql.org/docs/18/predefined-roles.html",
+                "applies_to": "PostgreSQL 18",
+                "note": "The chapter on predefined roles describes pg_database_owner: the owner of the current database is its single member without a grant, nobody can be granted membership in it, and the public schema starts out as its property. So its CREATE on public belongs to the owner of the database, and this rule counts it as that owner's."
             }
         ],
         "SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH_IN_MIGRATION": [

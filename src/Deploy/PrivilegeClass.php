@@ -43,12 +43,31 @@ enum PrivilegeClass: string
     case References = 'references';
 
     /**
-     * Writing rows: the backfill half of a migration.
+     * Writing rows, where nothing says which way: adding some or changing them.
      *
      * Kept apart from the schema classes because a project that runs migrations with a
      * schema-only role discovers the difference at the moment the backfill runs, halfway through.
+     * A statement the driver reads asks for {@see self::Insert}, {@see self::Update} or
+     * {@see self::Delete} instead, and a declaration may name those as well.
      */
     case Write = 'write';
+
+    /**
+     * Reading the rows of a table.
+     *
+     * A statement that changes rows needs it beside its own right as soon as it looks for them, computes a
+     * value from a column or returns what it wrote.
+     */
+    case Select = 'select';
+
+    /** Adding rows to a table. */
+    case Insert = 'insert';
+
+    /** Changing rows that are there. */
+    case Update = 'update';
+
+    /** Removing rows. Apart from `Drop`, which takes the table with them. */
+    case Delete = 'delete';
 
     /**
      * Being the OWNER of the object.
@@ -61,11 +80,12 @@ enum PrivilegeClass: string
     case Ownership = 'ownership';
 
     /**
-     * Building an index on a table that already exists.
+     * Building an index on a table that already exists, or dropping one that names its table.
      *
-     * Its own class because the right sits on the TABLE, and neither engine spells it as `CREATE`:
-     * PostgreSQL requires the table's owner, MySQL the `INDEX` privilege on it. The index's own name
-     * is a separate requirement of class `Create`, which PostgreSQL asks at the schema it lands in.
+     * Its own class because the right sits on the TABLE, and neither engine spells it as `CREATE` or
+     * `DROP`: PostgreSQL requires the table's owner, MySQL the `INDEX` privilege on it. The index's own
+     * name needs no right of its own: where an engine asks for one on the schema as well, its driver says
+     * so in {@see FurtherPrivileges}.
      */
     case Index = 'index';
 
@@ -77,4 +97,13 @@ enum PrivilegeClass: string
      * holds and another role can be given, and MySQL for `TRIGGER` as well.
      */
     case Trigger = 'trigger';
+
+    /**
+     * Emptying a table with `TRUNCATE`.
+     *
+     * Its own class because the engines file it under different rights. PostgreSQL grants `TRUNCATE` on
+     * the table, which its owner holds and the owner of its schema, who may drop the table, does not.
+     * MySQL asks for `DROP`.
+     */
+    case Truncate = 'truncate';
 }

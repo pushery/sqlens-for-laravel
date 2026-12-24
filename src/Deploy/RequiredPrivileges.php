@@ -7,6 +7,7 @@ namespace Pushery\SQLens\Deploy;
 use Pushery\SQLens\Attributes\DoBlockPrivilege;
 use Pushery\SQLens\Canonical\StatementAction;
 use Pushery\SQLens\Canonical\StatementKind;
+use Pushery\SQLens\Canonical\StatementTarget;
 use Pushery\SQLens\Canonical\TargetRole;
 use Pushery\SQLens\Capture\CapturedStatement;
 use Pushery\SQLens\Subjects\SchemaObjectType;
@@ -39,6 +40,14 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * driver answers it through {@see TargetlessPrivileges}, and only where it cannot does the statement
  * stay underivable.
  *
+ * ## What a statement needs beside its own objects is the driver's question too
+ *
+ * One right per object is the whole answer for most statements. Where an engine asks for more, the
+ * right to create in the schema of the table a statement renames for one, the driver adds it through
+ * {@see FurtherPrivileges}. Where it asks for another right than the kind stands for, as MySQL does for
+ * an `ALTER TABLE` that empties a partition, the driver's answer takes the kind's place. So it does for a
+ * statement that writes rows: `INSERT`, `UPDATE` and `DELETE` are one kind and three rights.
+ *
  * ## A block of code is the one open question a migration may answer
  *
  * A `DO` block runs code, and no reading of the statement tells what that code needs. Its migration
@@ -68,7 +77,9 @@ final readonly class RequiredPrivileges
         // is: the two classes exist so a project can be told which of them it is short of, and the
         // check asks the ownership question for both.
         'drop_schema' => PrivilegeClass::Drop,
-        'truncate_table' => PrivilegeClass::Drop,
+        // Not a drop: the owner of the schema may drop a table on PostgreSQL and may not empty it, and
+        // `TRUNCATE` can be granted there. MySQL asks for `DROP`, which its driver knows.
+        'truncate_table' => PrivilegeClass::Truncate,
         'alter_table' => PrivilegeClass::Ownership,
         'add_column' => PrivilegeClass::Ownership,
         'alter_column' => PrivilegeClass::Ownership,
@@ -88,22 +99,27 @@ final readonly class RequiredPrivileges
      * The requirements this pending set implies, deduplicated and deterministically ordered.
      *
      * Without the driver's {@see TargetlessPrivileges}, every statement without a target stays
-     * underivable.
+     * underivable, and without its {@see FurtherPrivileges} only the rights on the named objects are
+     * asked.
      *
      * @return list<PrivilegeRequirement>
      */
-    public static function forPending(PendingWork $pending, ?TargetlessPrivileges $targetless = null): array
+    public static function forPending(PendingWork $pending, ?TargetlessPrivileges $targetless = null, ?FurtherPrivileges $further = null): array
     {
         $requirements = [];
 
         foreach ($pending->statements as $statement) {
+            $own = $further?->ownRequirementsOf($statement);
+            $requirements = [...$requirements, ...$own ?? []];
+
             // The statement's own classification is its first action. Each later action of an
             // `ALTER TABLE` list asks for rights of its own: a foreign key behind an `ADD COLUMN`
-            // needs REFERENCES on its parent as one alone does.
-            $actions = [
+            // needs REFERENCES on its parent as one alone does. Where the driver knows the rights on
+            // the named objects itself, no action is asked.
+            $actions = $own === null ? [
                 [$statement->statementKind, $statement->targets ?? []],
                 ...array_map(static fn (StatementAction $action): array => [$action->kind, $action->targets], $statement->actions),
-            ];
+            ] : [];
 
             foreach ($actions as $position => [$kind, $targets]) {
                 // Only the statement's own classification is the driver's to read: an action of an
@@ -139,6 +155,12 @@ final readonly class RequiredPrivileges
                 $kindLabel = $kind instanceof StatementKind ? $kind->value : '(unclassified)';
 
                 foreach ($targets as $target) {
+                    // Nobody holds a right on a column, on a constraint or on an index the statement names beside
+                    // its table: the right to change, to build or to drop one is a right on that table. Asked about
+                    // by its own name, a column is a relation that is not there.
+                    if (self::belongsToItsTable($target->type) && self::namesATable($targets)) {
+                        continue;
+                    }
 
                     // Per TARGET, not per statement. A foreign key names three objects with two
                     // different needs: ownership of the table being altered, and only REFERENCES on the
@@ -155,10 +177,12 @@ final readonly class RequiredPrivileges
                     // capture: on PostgreSQL a role that may create in the schema but does not own the
                     // table passed this check and then failed at `must be owner of table`; on MySQL a user
                     // with ALTER on the table was refused for lacking CREATE, and one with CREATE alone
-                    // passed and failed at `ALTER command denied`.
+                    // passed and failed at `ALTER command denied`. Dropping one is a right on the table too
+                    // where the statement names it, as MySQL's does; PostgreSQL's `DROP INDEX` names the
+                    // index alone.
                     $targetClass = match (true) {
                         $target->role === TargetRole::Referenced => PrivilegeClass::References,
-                        $target->type === SchemaObjectType::Table && self::buildsAnIndex($kind) => self::indexedTableClass($statement),
+                        $target->type === SchemaObjectType::Table && self::isAboutAnIndex($kind) => self::indexedTableClass($statement),
                         default => $class,
                     };
 
@@ -176,9 +200,11 @@ final readonly class RequiredPrivileges
                         );
                 }
             }
+
+            $requirements = [...$requirements, ...$further?->furtherRequirementsOf($statement) ?? []];
         }
 
-        return self::deduplicated($requirements);
+        return self::deduplicated(self::withoutWhatIsDropped($requirements));
     }
 
     /**
@@ -208,23 +234,81 @@ final readonly class RequiredPrivileges
         return $answered;
     }
 
-    /** Whether the statement builds an index, which names the existing table it is built on. */
-    private static function buildsAnIndex(?StatementKind $kind): bool
+    /**
+     * The requirements without the ownership of an object to be replaced that an earlier statement of the run
+     * drops. Nothing is left to replace then, and the statement creates a new object.
+     *
+     * @param  list<PrivilegeRequirement>  $requirements  in the order of the statements
+     * @return list<PrivilegeRequirement>
+     */
+    private static function withoutWhatIsDropped(array $requirements): array
     {
-        return in_array($kind, [StatementKind::CreateIndex, StatementKind::CreateFulltextIndex, StatementKind::CreateSpatialIndex], true);
+        $dropped = [];
+        $kept = [];
+
+        foreach ($requirements as $requirement) {
+            if ($requirement->class === PrivilegeClass::Drop) {
+                $dropped[] = $requirement;
+            }
+
+            if (! $requirement->replaces || ! array_any($dropped, static fn (PrivilegeRequirement $drop): bool => self::freesTheNameOf($drop, $requirement))) {
+                $kept[] = $requirement;
+            }
+        }
+
+        return $kept;
     }
 
     /**
-     * The right an index needs on its table, read from how the statement adds it.
+     * Whether dropping the one object frees the name the other one is created under.
      *
-     * `ALTER TABLE … ADD INDEX`, the form Laravel writes on MySQL, is an alteration of the table on
-     * every engine, so it is ownership (`ALTER` on MySQL). `CREATE INDEX` is its own right: the owner
-     * on PostgreSQL, `INDEX` on MySQL. Measured on MySQL: a user holding INDEX alone runs the second
-     * and is refused the first, and a user holding ALTER alone the other way round.
+     * Relations share their names, so a dropped table makes room for a view, while routines and schemas have
+     * names of their own. A drop can name a routine without its argument types, and it means the one of that
+     * name then.
+     */
+    private static function freesTheNameOf(PrivilegeRequirement $dropped, PrivilegeRequirement $created): bool
+    {
+        return $dropped->objectType !== SchemaObjectType::Schema
+            && ($dropped->objectType === SchemaObjectType::Routine) === ($created->objectType === SchemaObjectType::Routine)
+            && ($created->object === $dropped->object || str_starts_with($created->object, $dropped->object.'('));
+    }
+
+    /** Whether the statement builds or drops an index, which is a right on the table it names. */
+    private static function isAboutAnIndex(?StatementKind $kind): bool
+    {
+        return in_array($kind, [StatementKind::CreateIndex, StatementKind::CreateFulltextIndex, StatementKind::CreateSpatialIndex, StatementKind::DropIndex], true);
+    }
+
+    /** Whether an object of this type is a part of its table, so that the right on it is one on the table. */
+    private static function belongsToItsTable(SchemaObjectType $type): bool
+    {
+        return in_array($type, [SchemaObjectType::Column, SchemaObjectType::Constraint, SchemaObjectType::Index], true);
+    }
+
+    /**
+     * Whether a table stands among the targets of an action.
+     *
+     * @param  list<StatementTarget>  $targets
+     */
+    private static function namesATable(array $targets): bool
+    {
+        return array_any($targets, static fn (StatementTarget $target): bool => $target->type === SchemaObjectType::Table);
+    }
+
+    /**
+     * The right an index needs on its table, read from how the statement adds or drops it.
+     *
+     * `ALTER TABLE … ADD INDEX` and `… DROP INDEX`, the forms Laravel writes on MySQL, are alterations of
+     * the table on every engine, so each is ownership (`ALTER` on MySQL). `CREATE INDEX` and
+     * `DROP INDEX … ON` are a right of their own: the owner on PostgreSQL, `INDEX` on MySQL. Measured on
+     * MySQL: a user holding INDEX alone runs the second form of each and is refused the first, and a user
+     * holding ALTER alone the other way round.
      */
     private static function indexedTableClass(CapturedStatement $statement): PrivilegeClass
     {
-        return preg_match('/^\s*ALTER\s/i', (string) $statement->canonicalSql) === 1 ? PrivilegeClass::Ownership : PrivilegeClass::Index;
+        return preg_match('/^\s*ALTER\b/i', $statement->judgedSql() ?? '') === 1
+            ? PrivilegeClass::Ownership
+            : PrivilegeClass::Index;
     }
 
     /**

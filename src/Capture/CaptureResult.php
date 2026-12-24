@@ -398,7 +398,7 @@ final readonly class CaptureResult
 
         return array_map(
             function (CapturedStatement $statement) use ($context, $migration): MigrationSql {
-                $canonical = $statement->canonicalSql
+                $canonical = $statement->judgedSql()
                     ?? throw UncanonicalizedStatement::inMigration($this->migrationClass, $statement->sequence);
 
                 return new MigrationSql(
@@ -473,11 +473,7 @@ final readonly class CaptureResult
         $types = [];
 
         foreach ($this->statements as $statement) {
-            if ($statement->canonicalSql === null) {
-                continue;
-            }
-
-            if (preg_match('/\bCREATE TYPE\s+"?([a-z_][a-z0-9_.]*)"?\s+AS\s+enum\b/i', $statement->canonicalSql, $matches) === 1) {
+            if (preg_match('/\bCREATE TYPE\s+"?([a-z_][a-z0-9_.]*)"?\s+AS\s+enum\b/i', $statement->judgedSql() ?? '', $matches) === 1) {
                 $types[] = strtolower($matches[1]);
             }
         }
@@ -534,7 +530,7 @@ final readonly class CaptureResult
         $digests = [];
 
         foreach ($this->statements as $statement) {
-            $canonical = $statement->canonicalSql;
+            $canonical = $statement->judgedSql();
 
             if ($canonical === null) {
                 continue;

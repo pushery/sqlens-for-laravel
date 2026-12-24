@@ -11,6 +11,7 @@ use Pushery\SQLens\Canonical\StatementKind;
 use Pushery\SQLens\Canonical\TargetRole;
 use Pushery\SQLens\Canonical\TransactionMarkers;
 use Pushery\SQLens\Contracts\CanonicalizationStage;
+use Pushery\SQLens\Contracts\DeclaresExecutableComments;
 use Pushery\SQLens\Contracts\DeclaresReservedWords;
 use Pushery\SQLens\Contracts\DriverCanonicalization;
 use Pushery\SQLens\Subjects\SchemaObjectType;
@@ -20,7 +21,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * normalization stages read. Nothing here imports the PostgreSQL namespace; the
  * two drivers never know about each other.
  */
-final class MysqlCanonicalization implements DeclaresReservedWords, DriverCanonicalization
+final class MysqlCanonicalization implements DeclaresExecutableComments, DeclaresReservedWords, DriverCanonicalization
 {
     public function quotingCharacter(): string
     {
@@ -273,6 +274,16 @@ final class MysqlCanonicalization implements DeclaresReservedWords, DriverCanoni
     public function commentSyntaxes(): array
     {
         return ['-- ', "--\t", "--\n", "--\r", "--\v", "--\f", '/*', '#'];
+    }
+
+    /**
+     * MySQL runs what stands in a comment that opens with `/*!`.
+     *
+     * @return list<string>
+     */
+    public function executableCommentMarks(): array
+    {
+        return ['/*!'];
     }
 
     public function supportsDdlTransactions(): bool

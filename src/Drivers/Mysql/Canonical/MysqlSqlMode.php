@@ -66,9 +66,10 @@ final readonly class MysqlSqlMode
     /**
      * The statement as the default mode reads it, with the same meaning.
      *
-     * Comments and backtick-quoted names are copied as they are. A literal or a name that never
-     * closes is translated to the end of the text and left open, so the canonicalization still sees
-     * that it never closes.
+     * Comments and backtick-quoted names are copied as they are. What MySQL runs out of a comment that
+     * opens with `/*!` is translated like the statement around it. A literal or a name that never closes
+     * is translated to the end of the text and left open, so the canonicalization still sees that it
+     * never closes.
      */
     public function toDefaultReading(string $sql): string
     {
@@ -183,8 +184,8 @@ final readonly class MysqlSqlMode
     }
 
     /**
-     * The offset after the text that is copied as it is: a backtick-quoted name, a comment, or the
-     * run of plain SQL up to the next character that opens a literal, a name or a comment.
+     * The offset after the text that is copied as it is: a backtick-quoted name, a comment, the mark of
+     * one whose text MySQL runs, or one character of plain SQL.
      */
     private function afterVerbatim(string $sql, int $at): int
     {
@@ -198,6 +199,11 @@ final readonly class MysqlSqlMode
             $end = strpos($sql, "\n", $at);
 
             return $end === false ? $length : $end;
+        }
+
+        // The mark alone, because the text behind it is read on like any other.
+        if (substr($sql, $at, 3) === '/*!') {
+            return $at + 3;
         }
 
         if (substr($sql, $at, 2) === '/*') {

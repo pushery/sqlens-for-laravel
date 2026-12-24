@@ -18,10 +18,10 @@ use Pushery\SQLens\Security\OriginBinding;
  * The subject for captured migration SQL — the input of the whole lint suite and
  * the fast path.
  *
- * The rule contract is the CANONICALIZED statement, not Laravel's raw grammar
- * output: rules never regex on grammar quirks, so the raw text is deliberately
- * not offered as a convenient primary accessor. (The canonicalization itself is
- * a separate layer; this VO only holds the slot.)
+ * The rule contract is the canonicalized statement without its comments, not
+ * Laravel's raw grammar output: rules never regex on grammar quirks, so the raw
+ * text is deliberately not offered as a convenient primary accessor. (The
+ * canonicalization itself is a separate layer; this VO only holds the slot.)
  *
  * The capture mode is required so a pretend run can never be mistaken for truth.
  */

@@ -1,0 +1,297 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/pushery/sqlens-for-laravel/main/resources/data/schemas/rule-corpus.schema.json",
+    "title": "SQLens rule corpus",
+    "description": "The shape of resources/data/rule-corpus.json: the rules of one suite, and for one engine the SQL each rule example sends with the findings it draws. The file is generated from the rule register and the rule examples; a reader checks its fingerprint and pins its version.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "schema_version",
+        "version",
+        "fingerprint",
+        "about",
+        "suite",
+        "driver",
+        "server_version",
+        "profile",
+        "today",
+        "destructive_rules",
+        "rules",
+        "cases",
+        "exceptions"
+    ],
+    "properties": {
+        "schema_version": {
+            "description": "The version of this shape. A change a reader has to follow raises it.",
+            "const": 1
+        },
+        "version": {
+            "description": "The version of the content. It rises by one whenever a rule, a case or an exception changes.",
+            "type": "integer",
+            "minimum": 1
+        },
+        "fingerprint": {
+            "description": "The SHA-256 of the file's bytes with this value written as sha256: followed by 64 zeros.",
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "about": {
+            "type": "string",
+            "minLength": 1
+        },
+        "suite": {
+            "description": "The suite whose rules the file lists.",
+            "type": "string",
+            "minLength": 1
+        },
+        "driver": {
+            "description": "The engine the cases were captured and judged for.",
+            "type": "string",
+            "minLength": 1
+        },
+        "server_version": {
+            "description": "The server version the rules were told they judge for.",
+            "type": "string",
+            "minLength": 1
+        },
+        "profile": {
+            "description": "The profile the cases were judged under.",
+            "type": "string",
+            "minLength": 1
+        },
+        "today": {
+            "description": "The date the cases were judged on, for the rules that read the calendar.",
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "destructive_rules": {
+            "description": "The rules whose findings a migration that opts into destructive changes does not draw.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+                "$ref": "#/$defs/rule_id"
+            }
+        },
+        "rules": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/rule"
+            }
+        },
+        "cases": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/case"
+            }
+        },
+        "exceptions": {
+            "description": "The rules of the engine that have no case for one of their examples, each with the reasons.",
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/exception"
+            }
+        }
+    },
+    "$defs": {
+        "rule_id": {
+            "type": "string",
+            "pattern": "^[A-Z]+(\\.[A-Z0-9_]+)+$"
+        },
+        "rule": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "id",
+                "source",
+                "drivers",
+                "level",
+                "category",
+                "severity",
+                "confidence",
+                "stability",
+                "title",
+                "summary",
+                "documentation_url"
+            ],
+            "properties": {
+                "id": {
+                    "$ref": "#/$defs/rule_id"
+                },
+                "source": {
+                    "description": "rule for a rule an engine judges, runner and capture for a finding the run itself reports.",
+                    "enum": [
+                        "rule",
+                        "runner",
+                        "capture"
+                    ]
+                },
+                "drivers": {
+                    "description": "The engines that ship the rule.",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "level": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "category": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "severity": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "minLength": 1
+                },
+                "confidence": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "minLength": 1
+                },
+                "stability": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "title": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "summary": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "documentation_url": {
+                    "type": "string",
+                    "pattern": "^https://"
+                }
+            }
+        },
+        "case": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "rule",
+                "example",
+                "migrations",
+                "findings"
+            ],
+            "properties": {
+                "rule": {
+                    "$ref": "#/$defs/rule_id"
+                },
+                "example": {
+                    "enum": [
+                        "bad",
+                        "good"
+                    ]
+                },
+                "migrations": {
+                    "description": "The migrations of the example in the order they run, each one from the project's own migration path.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/migration"
+                    }
+                },
+                "findings": {
+                    "description": "Every finding the statements draw from the engine's rules of the suite, sorted by rule and outcome.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/finding"
+                    }
+                }
+            }
+        },
+        "migration": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "within_transaction",
+                "allows_destructive",
+                "up",
+                "down"
+            ],
+            "properties": {
+                "within_transaction": {
+                    "type": "boolean"
+                },
+                "allows_destructive": {
+                    "type": "boolean"
+                },
+                "up": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/statement"
+                    }
+                },
+                "down": {
+                    "description": "null when the migration has no rollback, an empty list when its rollback sends nothing.",
+                    "anyOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/statement"
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        "statement": {
+            "type": "string",
+            "minLength": 1
+        },
+        "finding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "rule",
+                "outcome"
+            ],
+            "properties": {
+                "rule": {
+                    "$ref": "#/$defs/rule_id"
+                },
+                "outcome": {
+                    "enum": [
+                        "fail",
+                        "undetermined"
+                    ]
+                }
+            }
+        },
+        "exception": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "rule",
+                "reasons"
+            ],
+            "properties": {
+                "rule": {
+                    "$ref": "#/$defs/rule_id"
+                },
+                "reasons": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                }
+            }
+        }
+    }
+}

@@ -30,11 +30,90 @@ final readonly class PrivilegeRequirement
         public ?PrivilegeClass $class,
         /** Why it could not be resolved; null when it could. */
         public ?string $undeterminedReason = null,
+        /** Whether the right is needed on the schema the object is in — see {@see self::createOnSchemaOf()}. */
+        public bool $onItsSchema = false,
+        /** The tables a `TRUNCATE` empties, where the right is needed on those — see {@see self::truncateOnWhatReferences()}. */
+        public ?TruncateReach $reach = null,
+        /** The role that is to own the object, as the statement names it — see {@see self::handOver()}. */
+        public ?string $newOwner = null,
+        /** Whether the right is needed only on an object that is there already — see {@see self::ofWhatIsReplaced()}. */
+        public bool $replaces = false,
+        /**
+         * The columns an `INSERT` has a value for, where the right is needed on what fills the others — see {@see self::usageOfDefaults()}.
+         *
+         * @var list<string>|null
+         */
+        public ?array $givenColumns = null,
     ) {}
 
     public static function of(string $object, SchemaObjectType $type, PrivilegeClass $class): self
     {
         return new self($object, $type, $class);
+    }
+
+    /**
+     * CREATE on the schema an object is in that is there already.
+     *
+     * Renaming a table, building an index on it and giving a column its sequence each put a new name
+     * into the schema of that table. It is another question than the CREATE of a statement that creates
+     * the table: a bare name lands in the first schema of the search path, while the table is found in
+     * whichever schema of the path holds it.
+     */
+    public static function createOnSchemaOf(string $object, SchemaObjectType $type): self
+    {
+        return new self($object, $type, PrivilegeClass::Create, onItsSchema: true);
+    }
+
+    /**
+     * TRUNCATE on every table a cascading `TRUNCATE` empties beyond the ones it names.
+     *
+     * No statement says which tables those are, so the requirement stands under the ones it names and
+     * carries how far the statement goes.
+     */
+    public static function truncateOnWhatReferences(TruncateReach $reach): self
+    {
+        return new self($reach->tables(), SchemaObjectType::Table, PrivilegeClass::Truncate, reach: $reach);
+    }
+
+    /** Ownership of every emptied table that has a sequence, for a `TRUNCATE` that starts those over. */
+    public static function ownershipOfRestartedSequences(TruncateReach $reach): self
+    {
+        return new self($reach->tables(), SchemaObjectType::Table, PrivilegeClass::Ownership, reach: $reach);
+    }
+
+    /**
+     * The right to make another role the owner of an object.
+     *
+     * It takes more than owning the object, and part of it is asked of the new owner, so the requirement
+     * carries that role.
+     */
+    public static function handOver(string $object, SchemaObjectType $type, string $newOwner): self
+    {
+        return new self($object, $type, PrivilegeClass::Ownership, newOwner: $newOwner);
+    }
+
+    /**
+     * Ownership of the object a `CREATE OR REPLACE` puts a new one in the place of.
+     *
+     * Where there is none, the statement creates the object, and the right to create it is a requirement of
+     * its own. So an object that is not there leaves nothing to ask here.
+     */
+    public static function ofWhatIsReplaced(string $object, SchemaObjectType $type): self
+    {
+        return new self($object, $type, PrivilegeClass::Ownership, replaces: true);
+    }
+
+    /**
+     * The right to take the next number of each sequence that fills a column an `INSERT` leaves out.
+     *
+     * The statement names none of them, so the requirement stands under its table and carries the columns it
+     * has a value for, spelled as the catalog spells them.
+     *
+     * @param  list<string>  $givenColumns
+     */
+    public static function usageOfDefaults(string $object, SchemaObjectType $type, array $givenColumns): self
+    {
+        return new self($object, $type, PrivilegeClass::Insert, givenColumns: $givenColumns);
     }
 
     /**
@@ -87,10 +166,15 @@ final readonly class PrivilegeRequirement
     {
         // The underivable marker sorts last by design (`~` is above every letter in ASCII), so a
         // report's unanswered questions collect at the end rather than hiding between two answers.
-        return $this->object.'|'.$this->objectType->value.'|'.($this->class instanceof PrivilegeClass ? $this->class->value : '~underivable');
+        return $this->object.'|'.$this->objectType->value.'|'.($this->class instanceof PrivilegeClass ? $this->class->value : '~underivable')
+            .($this->onItsSchema ? '|on its schema' : '')
+            .($this->reach instanceof TruncateReach ? '|on what is emptied'.($this->reach->cascades ? ' by cascade' : '') : '')
+            .($this->newOwner === null ? '' : '|handed to '.$this->newOwner)
+            .($this->replaces ? '|where it is replaced' : '')
+            .($this->givenColumns === null ? '' : '|on what fills the columns beside '.implode(', ', $this->givenColumns));
     }
 
-    /** @return array{object: string, object_type: string, privilege_class: string|null, undetermined_reason?: string} */
+    /** @return array{object: string, object_type: string, privilege_class: string|null, on_its_schema?: true, reach?: array{with_descendants: list<string>, alone: list<string>, cascades: bool}, new_owner?: string, replaces?: true, given_columns?: list<string>, undetermined_reason?: string} */
     public function toArray(): array
     {
         $projection = [
@@ -98,6 +182,26 @@ final readonly class PrivilegeRequirement
             'object_type' => $this->objectType->value,
             'privilege_class' => $this->class?->value,
         ];
+
+        if ($this->onItsSchema) {
+            $projection['on_its_schema'] = true;
+        }
+
+        if ($this->reach instanceof TruncateReach) {
+            $projection['reach'] = $this->reach->toArray();
+        }
+
+        if ($this->newOwner !== null) {
+            $projection['new_owner'] = $this->newOwner;
+        }
+
+        if ($this->replaces) {
+            $projection['replaces'] = true;
+        }
+
+        if ($this->givenColumns !== null) {
+            $projection['given_columns'] = $this->givenColumns;
+        }
 
         return $this->undeterminedReason === null
             ? $projection

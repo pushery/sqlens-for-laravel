@@ -45,4 +45,16 @@ final readonly class SubstitutionFailure
             ),
         );
     }
+
+    /** A binding whose placeholder the server does not read, although it reads a later one. */
+    public static function bindingNeverRead(int $position): self
+    {
+        return new self(
+            UndeterminedReason::BindingNotRendered,
+            sprintf(
+                'the placeholder of binding %d stands in what the server reads as a comment or a literal, and the server refuses such a statement',
+                $position,
+            ),
+        );
+    }
 }

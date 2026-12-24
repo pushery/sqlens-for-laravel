@@ -94,7 +94,24 @@ final readonly class CapturedStatement
          * produced it, or null before. It is what a finding about this statement is told apart by.
          */
         public ?Fingerprint $excerpt = null,
+        /**
+         * The canonical form of the statement without its comments, or null where it has none.
+         *
+         * The canonical form keeps every comment where it stands, and a finding is told apart by it.
+         * A pattern that matches words would find them in a comment as well, so a reader with one asks
+         * {@see self::judgedSql()}.
+         */
+        public ?string $uncommentedSql = null,
     ) {}
+
+    /**
+     * The canonical text a rule or a check matches words in: what the server runs of this statement,
+     * without its comments. Null until the canonicalization produced it.
+     */
+    public function judgedSql(): ?string
+    {
+        return $this->uncommentedSql ?? $this->canonicalSql;
+    }
 
     /**
      * The same statement at another position in what its migration runs.
@@ -122,6 +139,7 @@ final readonly class CapturedStatement
             columnDefinitions: $this->columnDefinitions,
             actions: $this->actions,
             excerpt: $this->excerpt,
+            uncommentedSql: $this->uncommentedSql,
         );
     }
 
@@ -145,6 +163,7 @@ final readonly class CapturedStatement
             columnDefinitions: $this->columnDefinitions,
             actions: $this->actions,
             excerpt: $excerpt,
+            uncommentedSql: $this->uncommentedSql,
         );
     }
 
@@ -172,11 +191,16 @@ final readonly class CapturedStatement
             columnDefinitions: $this->columnDefinitions,
             actions: $this->actions,
             excerpt: $this->excerpt,
+            uncommentedSql: $this->uncommentedSql,
         );
     }
 
-    /** The same statement with its canonical form attached. */
-    public function withCanonicalSql(string $canonicalSql): self
+    /**
+     * The same statement with its canonical form attached.
+     *
+     * @param  string|null  $uncommentedSql  the form without its comments, or null where the statement has none
+     */
+    public function withCanonicalSql(string $canonicalSql, ?string $uncommentedSql = null): self
     {
         return new self(
             rawSql: $this->rawSql,
@@ -195,6 +219,7 @@ final readonly class CapturedStatement
             columnDefinitions: $this->columnDefinitions,
             actions: $this->actions,
             excerpt: $this->excerpt,
+            uncommentedSql: $uncommentedSql,
         );
     }
 
@@ -225,6 +250,7 @@ final readonly class CapturedStatement
             columnDefinitions: $this->columnDefinitions,
             actions: $this->actions,
             excerpt: $this->excerpt,
+            uncommentedSql: $this->uncommentedSql,
         );
     }
 
@@ -258,6 +284,7 @@ final readonly class CapturedStatement
             columnDefinitions: $columnDefinitions,
             actions: $actions,
             excerpt: $this->excerpt,
+            uncommentedSql: $this->uncommentedSql,
         );
     }
 

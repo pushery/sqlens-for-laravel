@@ -2,6 +2,100 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.42.0] - 2026-12-24
+
+### ✨ Added
+
+- **The lint rules ship as a language-neutral corpus in `resources/data/rule-corpus.json`.** It lists every rule of `lint` and, for each PostgreSQL rule, the SQL its bad and good examples send together with the findings SQLens draws from that SQL, so an engine written in another language can check its own rules against this package without running PHP. The file carries a version and a SHA-256 fingerprint of itself, its JSON Schema ships at `resources/data/schemas/rule-corpus.schema.json`, and the new documentation page "The rule corpus" describes the format, how to check and pin a copy, and when a rule is listed as an exception.
+
+  **Upgrade:** nothing to do. The file is data beside the package and changes nothing a project runs.
+
+- **A driver canonicalization can declare the comments its server runs.** `DeclaresExecutableComments` is a contract of its own beside `DriverCanonicalization`, with one method, `executableCommentMarks()`. The MySQL canonicalization implements it and names `/*!`. A canonicalization registered through the extension registry may implement it too, and one that does not is read as before.
+
+  **Upgrade:** nothing to do.
+
+### 🐛 Fixed
+
+- **The deploy preflight finds a routine and a table the way the migration's own statement finds them.** `DROP FUNCTION f()` without a schema was looked up on the search path of the reading session, which leaves the application's schemas out, so `f()` counted as a routine that does not exist yet. A role with `CREATE` on the schema then passed without owning it, and its owner was refused for lacking `CREATE`. The same happened to a routine whose signature names a type of the application and to a table whose name needs its quotes, such as `"Orders"`. The server now resolves the name on the `search_path` of the connection the preflight reads through, `sqlens.preflight.connection` or else `sqlens.connection`, and `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` asks about the object it finds.
+
+  **Upgrade:** nothing to do where that connection has the `search_path` the migrations connect with. Where it has another one, give it the same. Where the role does not own such a routine or table, a deploy that passed now stops at `DEPLOY.CONTEXT.GRANT.OWNERSHIP_MISSING`, before the migration would have stopped at the statement.
+
+- **The owner of a table passes the deploy preflight for a change to one of its columns or constraints.** `ADD COLUMN`, `DROP COLUMN`, `ADD CONSTRAINT` and `DROP CONSTRAINT` name the column or the constraint beside the table, and the check asked PostgreSQL about that name as if it were a table. None is there under it, so the question went to `CREATE` on the schema, and a role that owns the table and may create nothing in the schema was refused because it did not own the column. A column named like a table of another role was refused in the same way. On MySQL a missing `ALTER` on the table brought a second finding, which advised a grant on the column. The check now asks about the table alone.
+
+  **Upgrade:** nothing to do. A deploy that was held for such a column or constraint passes when the role owns the table.
+
+- **The deploy preflight asks for `CREATE` on the schema when a change puts a new name into it on PostgreSQL.** Laravel's `Schema::rename()`, `renameIndex()`, `index()`, `unique()`, `primary()` and a `bigserial` or identity column on a table that is there need the owner of the table and `CREATE` on the schema the table is in. For an index the check asked about the first schema of the search path, for the others not at all, so a role without that right passed and the migration stopped at the statement. `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` now names the schema and the grant. It also asks for the rights on another object a statement names: `CREATE` on the schema a table moves to with `SET SCHEMA`, ownership of the other table for `PARTITION OF`, `INHERITS`, `INHERIT` and `ATTACH PARTITION`, and `REFERENCES` on the table a key in a column or in a `CREATE TABLE` points at.
+
+  **Upgrade:** nothing to do. A deploy that would have stopped in the middle at such a statement stops before it starts.
+
+- **On MySQL the deploy preflight asks for the rights on both names of a renamed table.** A rename needs `ALTER` and `DROP` on the old name and `CREATE` and `INSERT` on the new one, and `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` asked for `ALTER` on the old name alone. A foreign key in the body of a `CREATE TABLE` now asks for `REFERENCES` on the table it points at. The grant a finding advises for a table the migrations create starts with `CREATE`, because MySQL accepts no other one on a table that is not there yet.
+
+  **Upgrade:** nothing to do. A user whose rights cover the whole database holds them for both names.
+
+- **On MySQL the deploy preflight asks for the right that drops an index.** Laravel's `dropIndex()` and `dropUnique()` write `ALTER TABLE … DROP INDEX`, which needs `ALTER` on the table, and a `DROP INDEX … ON` needs `INDEX`. `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` asked for `DROP` on the table and on the index for both. A user with `ALTER` was refused a migration MySQL runs, and one with `DROP` alone passed and was stopped at the statement.
+
+  **Upgrade:** nothing to do. A deploy that was held for such an index passes when the user may alter the table.
+
+- **The deploy preflight answers `ALTER FUNCTION`, `ALTER PROCEDURE` and `ALTER ROUTINE` on PostgreSQL.** `ALTER FUNCTION f() SET search_path = pg_catalog, pg_temp` is the cure `SEC.PRIV.ROUTINE_DEFINER_MUTABLE_PATH` recommends, and a migration with it ended at `privilege_check_incomplete` for every role. `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` now asks for the owner of the routine, for a rename also for `CREATE` on the schema it is in, and for `SET SCHEMA` for `CREATE` on the schema it moves to. `LEAKPROOF`, `SUPPORT` and a parameter not every role may set can need more than the owner, so there a role that owns the routine still gets no answer.
+
+  **Upgrade:** nothing to do. A statement that was put into a `DO` block with `#[DoBlockPrivilege]` to get past the check no longer needs either.
+
+- **A finding of the deploy preflight on PostgreSQL advises a step that helps.** For a table the migrations create and then change, `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` reported the missing `CREATE` on the schema and `DEPLOY.CONTEXT.GRANT.OWNERSHIP_MISSING` beside it, with an `ALTER TABLE … OWNER TO` for a table that is not there yet. It is one finding now, and it names the grant. A `#[DoBlockPrivilege]` with the class `Alter` was answered with `GRANT ALTER ON …`, a privilege PostgreSQL does not have, and now names the owner. A dropped index names the owner of the schema beside the owner of the table, since PostgreSQL accepts either.
+
+  **Upgrade:** nothing to do. A script that reads the rule id finds `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` where such a table was reported as missing ownership.
+
+- **The owner of a schema passes the deploy preflight for `DROP FUNCTION`, `DROP PROCEDURE` and `DROP ROUTINE` on PostgreSQL.** PostgreSQL lets it drop a routine another role created there, as it does with a table, and the check asked for the owner of the routine alone. The finding now names both ways. `ALTER FUNCTION`, `ALTER PROCEDURE` and `ALTER ROUTINE` still ask for the owner of the routine.
+
+  **Upgrade:** nothing to do.
+
+- **A `#[DoBlockPrivilege]` that names a schema with the class `Create` asks for `CREATE` on it.** On PostgreSQL the deploy preflight asked for the owner of the schema whatever class the declaration named, so a role with `CREATE` was refused for a block that only creates a type or a table there. The finding now names `GRANT CREATE ON SCHEMA …`, and for a schema that is not there yet `GRANT CREATE ON DATABASE …`, which is what `CREATE SCHEMA` takes. The classes `Ownership`, `Alter` and `Drop` still ask for the owner. MySQL asked for `CREATE` on the database already.
+
+  **Upgrade:** nothing to do.
+
+- **On PostgreSQL the deploy preflight asks for `TRUNCATE` where a migration empties a table.** It asked for the owner of the table or of its schema, as for a drop, so a role with `TRUNCATE` granted was refused and the owner of the schema passed, although PostgreSQL does not let it empty a table of another role. With `CASCADE` the check now also asks for `TRUNCATE` on every table that references an emptied one, and with `RESTART IDENTITY` for the owner of every emptied table that has a sequence. Laravel's `truncate()` writes both. The findings name those tables, which the migration does not. MySQL asks for `DROP`, as before. `PrivilegeClass` gains the case `Truncate`, for a `#[DoBlockPrivilege]` whose block empties a table.
+
+  **Upgrade:** nothing to do. A deploy that passed as the owner of the schema, or without a right on a referencing table, now stops before the migration does.
+
+- **On MySQL the deploy preflight asks for the rights a partition command and a filled table need.** It asked for `ALTER` on the table of every partition command. An account without `DROP` passed for `DROP PARTITION` and was stopped by the server, and one with `DROP` alone was refused for `TRUNCATE PARTITION`, which needs nothing else. `EXCHANGE PARTITION` needs `ALTER`, `INSERT`, `CREATE` and `DROP` on both tables, `ANALYZE`, `OPTIMIZE` and `REPAIR PARTITION` need `SELECT` and `INSERT`, and the check now asks for each of them. `CREATE TABLE … AS SELECT` asks for `INSERT` on the new table beside `CREATE`.
+
+  **Upgrade:** nothing to do. A deploy that passed without one of these rights now stops before the migration does.
+
+- **The deploy preflight asks what `OWNER TO` takes on PostgreSQL.** The owner of a table passed `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` for `ALTER TABLE … OWNER TO`, and the server stopped the migration at `must be able to SET ROLE`, or at `permission denied for schema` where the new owner may not create in the schema of the table. The check asks about both now, for a table and for a routine, and the finding carries each grant that is missing. A routine that belongs to the new owner already needs nothing.
+
+  **Upgrade:** nothing to do. A deploy that passed without one of these rights now stops before the migration does.
+
+- **The deploy preflight asks for the owner of what `CREATE OR REPLACE` replaces on PostgreSQL.** A role with `CREATE` on the schema passed `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` for a function, a procedure or a view of another role, and the server stopped the migration at `must be owner of function`. The check now looks for the one that is replaced in the schema the new one lands in, a routine by its argument types, and asks for its owner beside `CREATE`. Where there is none, or an earlier pending migration drops it, `CREATE` is enough. `DROP VIEW` and `DROP MATERIALIZED VIEW` ask for the owner of the view or of its schema; they ended at `privilege_check_incomplete` for every role, and so did a `DROP FUNCTION` that writes the names of its arguments.
+
+  **Upgrade:** nothing to do. A deploy that passed without owning such a routine or view now stops before the migration does.
+
+- **`SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH` reads `pg_database_owner` as the owner of the database.** Since PostgreSQL 15 the schema `public` of a new database belongs to that role, whose only member is the owner of the database. The audit compared the two names, so a `SECURITY DEFINER` routine of that owner with the path `public, pg_temp` was reported as open to somebody else. It is no longer reported, and one of any other role still is.
+
+  **Upgrade:** nothing to do, unless a baseline holds an entry for such a finding. The entry is stale then, and under `sqlens.baseline.stale` = `error` the run ends on `2` until it is removed.
+
+- **The example of a badly named foreign key is one `lint` reports.** `explain_rule` and the pages of `PG.L8.FK_ID_SUFFIX` and `MY.L8.FK_ID_SUFFIX` showed a column `author` that references `users`, which `lint` leaves alone and only `audit` reports. The example now references `authors`, and both say which foreign keys each of the two commands reports.
+
+  **Upgrade:** nothing to do.
+
+- **The deploy preflight asks for the right a statement needs on the rows it writes.** `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` asked for `INSERT` and `UPDATE` on PostgreSQL and for `INSERT` on MySQL, whatever the statement did. A role without `DELETE` passed for a `DELETE` and was stopped by the server, and on PostgreSQL a role that may only insert was refused for an `INSERT`. `INSERT`, `UPDATE` and `DELETE` now ask for their own right, and for `SELECT` beside it where the statement reads the table as well, as a `WHERE`, an `increment()` or an `upsert()` does. On PostgreSQL an `INSERT` that leaves a `serial` column out also asks for `USAGE` on the sequence behind it, and the finding names the sequence. On MySQL `insertOrIgnore()` and a `DELETE` with a join get an answer. They ended at `privilege_check_incomplete` before. `PrivilegeClass` gains the cases `Select`, `Insert`, `Update` and `Delete`, for a `#[DoBlockPrivilege]`.
+
+  **Upgrade:** nothing to do. A deploy that passed without one of these rights now stops before the migration does.
+
+- **A comment in a statement no longer changes which rights the deploy preflight asks for.** A `CREATE FUNCTION`, a `COMMENT ON`, an `ALTER INDEX` or a `SET` that a migration sends below a line of `-- …` or behind a `/* … */` was left unanswered and held the deploy at `privilege_check_incomplete`, and so was a `DO` block with its `#[DoBlockPrivilege]`. On MySQL an `ALTER TABLE … ADD INDEX` behind a comment was asked for `INDEX` in place of `ALTER`. `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` now reads a statement without its comments.
+
+  **Upgrade:** nothing to do. A deploy that was held for such a comment passes when the role holds the rights. On MySQL one that passed with `INDEX` alone for such an `ALTER TABLE` now stops where the role lacks `ALTER`, before the migration would have stopped at the statement.
+
+- **A comment in a statement no longer decides what a rule or a deploy check says about it.** The lint rules and several checks of the deploy preflight look for words in a statement, and they found them in its comments as well. `DELETE FROM orders /* WHERE id = 1 */` passed as a `DELETE` with a condition, a `CREATE INDEX` whose comment said why it is not `CONCURRENTLY` passed as one that is, and a comment in front of the first word or between two words could hide the statement from a rule. It worked the other way round as well: the word `CONCURRENTLY` in a comment set off `PG.L3.CONCURRENTLY_IN_TRANSACTION` on a statement that has nothing to do with it. The rules and the checks read a statement without its comments now, so it gets the verdict it gets without them. Where a finding quotes the statement, or suggests one to run in its place, it leaves the comments out as well.
+
+  **Upgrade:** nothing to do where no migration carries such a comment. A migration that carries one can report findings that were missing until now, and a finding that only a word in its comment set off is gone. A baseline entry for such a finding is stale then, and under `sqlens.baseline.stale` = `error` the run ends on `2` until it is removed. The other entries keep their findings, because a finding is still identified by the statement as it was written, comments included.
+
+- **What MySQL runs out of a comment is judged as a part of the statement.** MySQL runs the text of a comment that opens with `/*!`, and the reading of a statement passed over it. A foreign key that an `ALTER TABLE` adds only there was missing from its actions, so the deploy preflight did not ask for `REFERENCES` on the table it points at, and a statement that stands whole in such a comment, as in a dump, had no kind and left its migration undetermined. The text now belongs to the statement for the rules and the checks. On PostgreSQL it stays a comment, as it does for that server.
+
+  **Upgrade:** nothing to do on a connection that sets no `modes` of its own. A MySQL migration that was undetermined for such a statement is judged now, and a deploy whose role lacks a right that only such a comment asks for stops before it starts. Where `modes` hold `ANSI_QUOTES` or `ANSI`, a finding on a statement with a double quote in such a comment reports as new once, and so does one with a backslash there under `NO_BACKSLASH_ESCAPES`. That text is read under those modes now, and a finding is identified by it. Accept such a finding again or regenerate the baseline.
+
+- **A comment no longer keeps a migration from being judged.** A comment behind the last semicolon, as in `DROP TABLE orders; -- no longer read`, counted as a statement of its own that nothing could name. A `?` in a comment counted as a placeholder, and an apostrophe or a double quote in one hid the placeholders behind it. Each of these could leave the whole migration undetermined: `lint` judged none of its statements, and the deploy preflight stopped at `CAP.L0.UNDETERMINED_CAPTURE`. A comment is no statement now, and it holds neither a placeholder nor the start of a literal. The text of a dollar-quoted string on PostgreSQL was misread the same way, and a `?` in one is no placeholder now either. On PostgreSQL PDO looks for the placeholders before the server sees the statement, and its rules differ from the server's in a few places, such as a comment within a comment or an apostrophe in a dollar-quoted string. SQLens follows PDO there, because PDO decides which placeholder takes which value. The text of a MySQL comment that opens with `/*!` stays a part of the statement, because the server runs it.
+
+  **Upgrade:** nothing to do where no migration carries such a comment or string. A migration that was undetermined for one is judged now and can report findings for the first time. The other way around, a migration that was judged before can be undetermined now, because PDO, or the server behind it, does not find a placeholder for each value of a statement. Such a statement fails when the migration runs. Where a statement was judged before with a `?` in place of a bound value, or with a `??` in its comment, its findings report as new once, because the text they are identified by changes. Accept them again or regenerate the baseline.
+
 ## [0.41.2] - 2026-12-19
 
 ### 🐛 Fixed
@@ -1993,7 +2087,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.2...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.42.0...HEAD
+[0.42.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.2...v0.42.0
 [0.41.2]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.40.0...v0.41.0

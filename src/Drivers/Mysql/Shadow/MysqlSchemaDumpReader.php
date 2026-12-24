@@ -21,8 +21,8 @@ use Pushery\SQLens\Drivers\Mysql\Canonical\MysqlCanonicalization;
  * DUMP carries beyond raw SQL:
  *
  *   - Dump preamble and comment lines (`-- …`, `# …`) glued to the front of the
- *     following statement are stripped; a statement that was only comments is
- *     dropped as noise.
+ *     following statement are stripped. Comments that stand alone never get here:
+ *     the splitter hands on statements.
  *   - A whole-statement version-gated conditional comment is read by what it
  *     CONTAINS, because the server executes it like any other statement:
  *       - A `SET` inside one — `/*!40101 SET … *​/`, `/*!40103 SET TIME_ZONE=… *​/`,
@@ -158,11 +158,6 @@ final readonly class MysqlSchemaDumpReader
         foreach ($raw as $rawStatement) {
             $statement = $this->stripLeadingComments($rawStatement);
 
-            if ($statement === '') {
-                // The statement was nothing but dump preamble or comment lines.
-                continue;
-            }
-
             if ($this->isWholeStatementDirective($statement)) {
                 $body = $this->directiveBody($statement);
 
@@ -257,9 +252,8 @@ final readonly class MysqlSchemaDumpReader
      * `# …`), a plain block comment, and MariaDB's `/*M!… *​/`, which a MySQL server reads as a
      * plain comment as well. The MariaDB client writes one in front of every dump
      * (`/*M!999999\- enable the sandbox mode *​/`), so a dump made with it starts its first statement
-     * with a comment, and a statement that is only such a comment is dropped as noise. A MySQL
-     * version-gated `/*! *​/` directive is deliberately not stripped here: the server executes it,
-     * so it is classified separately.
+     * with a comment. A MySQL version-gated `/*! *​/` directive is deliberately not stripped here: the
+     * server executes it, so it is classified separately.
      */
     private function stripLeadingComments(string $statement): string
     {
@@ -293,8 +287,7 @@ final readonly class MysqlSchemaDumpReader
      *
      * `--1` is not a comment to the server, it is minus minus one. Stripping it as one would drop the
      * rest of the line from inspection while the server runs it, and a `USE` placed there would move
-     * the replay out of the throwaway database unseen. A `--` that ends the statement is a comment
-     * either way, since nothing follows it.
+     * the replay out of the throwaway database unseen.
      */
     private function opensLineComment(string $statement): bool
     {
@@ -302,7 +295,7 @@ final readonly class MysqlSchemaDumpReader
             return true;
         }
 
-        return str_starts_with($statement, '--') && (strlen($statement) === 2 || ctype_space($statement[2]));
+        return str_starts_with($statement, '--') && ctype_space($statement[2] ?? '');
     }
 
     /**
