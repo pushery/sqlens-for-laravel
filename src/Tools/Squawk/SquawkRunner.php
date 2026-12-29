@@ -182,6 +182,7 @@ final readonly class SquawkRunner
     {
         return match ($result->outcome) {
             ToolRunOutcome::TimedOut => 'squawk did not finish inside its timeout, so nothing was measured'.$this->stderrSuffix($result),
+            ToolRunOutcome::Crashed => sprintf('squawk was ended by signal %d before it reported anything, so nothing was measured%s', $result->signal, $this->stderrSuffix($result)),
             // The binary was found and the version accepted, so a start failure here means it
             // stopped being runnable between the two — worth saying plainly rather than folding
             // into a generic failure.

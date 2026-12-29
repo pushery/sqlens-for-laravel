@@ -50,6 +50,7 @@ use Pushery\SQLens\Findings\UndeterminedReason;
 use Pushery\SQLens\Lint\ShadowClearance;
 use Pushery\SQLens\Reporting\CaptureMode as ReportingCaptureMode;
 use Pushery\SQLens\Reporting\ConfigRunContextCollector;
+use Pushery\SQLens\Reporting\CredentialRedaction;
 use Pushery\SQLens\Reporting\ReportedServerVersion;
 use Pushery\SQLens\Reporting\ReporterManager;
 use Pushery\SQLens\Reporting\ReportText;
@@ -226,7 +227,10 @@ final class PostdeployCommand extends Command
             activity: $preflight->activity,
         );
 
-        $report = $verifier->verify($postdeployContext);
+        // Every reason loses the configured values here, once, before it reaches the report, STDERR or
+        // a listener, as `sqlens:predeploy` does with its own report. Findings are left as they are:
+        // the debt account matches objects by their names.
+        $report = $verifier->verify($postdeployContext)->redactedWith(new CredentialRedaction($config));
 
         // What the checks cost, from the start rather than from what is left of the budget — and
         // measured here, deliberately before the expectation comparison below.

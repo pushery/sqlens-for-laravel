@@ -54,6 +54,25 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * can say so with {@see DoBlockPrivilege}, read by the pre-scan and
  * handed over in {@see PendingWork::declaredFor()}: the declared rights take the block's place and
  * are checked like any other. A block in a migration that declares nothing stays open.
+ *
+ * ## What the run creates for its session asks for nothing afterwards
+ *
+ * A temporary table belongs to the role that creates it and lands in no schema. The later statements that fill,
+ * index or drop it name it like any other table, and no catalog holds it at the time of the check, so what they
+ * need on it is left out rather than asked about in the schema a new table would land in.
+ *
+ * A name counts as that of a temporary relation from the statement that creates it until one drops it, also with
+ * `DROP TEMPORARY TABLE` or under `pg_temp`, and for one with `ON COMMIT DROP` until its migration ends. A rename
+ * moves it to the new name. The rename asks for nothing under the old name, and under the new one for what the driver
+ * names there, which on MySQL is `CREATE` and `INSERT`. A table that goes by a name let go of this way is asked about
+ * like any other.
+ *
+ * This follows the names the statements write, and it is wrong where those do not tell. `RENAME TABLE` on MySQL
+ * renames no temporary table, yet where one has the old name it is read as a statement about that one, and the rights
+ * on the table it renames are not asked. `ON COMMIT DROP` outside a transaction drops the table at once, while its
+ * name counts until the migration ends. What `DISCARD` drops is not seen. A temporary table handed to another role
+ * keeps counting as the run's own. And a name is compared as written, so one with its database and the same one
+ * without are two names, although MySQL reaches one temporary table under both.
  */
 final readonly class RequiredPrivileges
 {
@@ -107,104 +126,213 @@ final readonly class RequiredPrivileges
     public static function forPending(PendingWork $pending, ?TargetlessPrivileges $targetless = null, ?FurtherPrivileges $further = null): array
     {
         $requirements = [];
+        $temporary = [];
+        $before = -1;
 
         foreach ($pending->statements as $statement) {
-            $own = $further?->ownRequirementsOf($statement);
-            $requirements = [...$requirements, ...$own ?? []];
-
-            // The statement's own classification is its first action. Each later action of an
-            // `ALTER TABLE` list asks for rights of its own: a foreign key behind an `ADD COLUMN`
-            // needs REFERENCES on its parent as one alone does. Where the driver knows the rights on
-            // the named objects itself, no action is asked.
-            $actions = $own === null ? [
-                [$statement->statementKind, $statement->targets ?? []],
-                ...array_map(static fn (StatementAction $action): array => [$action->kind, $action->targets], $statement->actions),
-            ] : [];
-
-            foreach ($actions as $position => [$kind, $targets]) {
-                // Only the statement's own classification is the driver's to read: an action of an
-                // `ALTER TABLE` list without a target is a list the classifier could not resolve.
-                $known = $targets === [] && $position === 0 ? $targetless?->requirementsOf($statement) : null;
-
-                if ($known !== null) {
-                    $requirements = [...$requirements, ...self::answered($known, $pending->declaredFor($statement))];
-
-                    continue;
-                }
-
-                if ($targets === []) {
-                    // No target means no object to ask about — and that is exactly the state that must
-                    // not vanish. A raw `DO $$ … $$` or a driver-specific form the classifier does not
-                    // know reaches here, and reporting nothing would tell a check the migration touches
-                    // nothing at all.
-                    $requirements[] = PrivilegeRequirement::underivable(
-                        '(unresolved)',
-                        SchemaObjectType::Table,
-                        'privilege_requirement_underivable: this statement names no object this build '
-                        .'could resolve, so what the role must be allowed to do could not be derived. '
-                        .'It is reported rather than dropped, because an object nobody classified must '
-                        .'not look like an object that needs nothing.',
-                    );
-
-                    continue;
-                }
-
-                // Read once, outside the loop over targets: the kind belongs to the ACTION, and
-                // recomputing it per target invites the two to drift the day one of them grows a case.
-                $class = $kind instanceof StatementKind ? self::BY_KIND[$kind->value] ?? null : null;
-                $kindLabel = $kind instanceof StatementKind ? $kind->value : '(unclassified)';
-
-                foreach ($targets as $target) {
-                    // Nobody holds a right on a column, on a constraint or on an index the statement names beside
-                    // its table: the right to change, to build or to drop one is a right on that table. Asked about
-                    // by its own name, a column is a relation that is not there.
-                    if (self::belongsToItsTable($target->type) && self::namesATable($targets)) {
-                        continue;
-                    }
-
-                    // Per TARGET, not per statement. A foreign key names three objects with two
-                    // different needs: ownership of the table being altered, and only REFERENCES on the
-                    // one being pointed at. A role very often has exactly that split.
-                    //
-                    // Measured, and both engines were wrong in opposite directions: PostgreSQL
-                    // classifies the statement as `add_constraint` and demanded ownership of the
-                    // referenced table — failing a deploy that would have worked — while MySQL
-                    // classifies it as `add_foreign_key` and demanded only REFERENCES on the altered
-                    // one, which lets a predeploy check pass a deploy that then fails.
-                    //
-                    // The same holds for an index: it is built ON a table that already exists, and that
-                    // is a right on the table, not a CREATE in its schema. Measured with the product's own
-                    // capture: on PostgreSQL a role that may create in the schema but does not own the
-                    // table passed this check and then failed at `must be owner of table`; on MySQL a user
-                    // with ALTER on the table was refused for lacking CREATE, and one with CREATE alone
-                    // passed and failed at `ALTER command denied`. Dropping one is a right on the table too
-                    // where the statement names it, as MySQL's does; PostgreSQL's `DROP INDEX` names the
-                    // index alone.
-                    $targetClass = match (true) {
-                        $target->role === TargetRole::Referenced => PrivilegeClass::References,
-                        $target->type === SchemaObjectType::Table && self::isAboutAnIndex($kind) => self::indexedTableClass($statement),
-                        default => $class,
-                    };
-
-                    $requirements[] = $targetClass instanceof PrivilegeClass
-                        ? PrivilegeRequirement::of($target->qualifiedName(), $target->type, $targetClass)
-                        : PrivilegeRequirement::underivable(
-                            $target->qualifiedName(),
-                            $target->type,
-                            sprintf(
-                                'privilege_requirement_underivable: this build has no privilege mapping '
-                                .'for statement kind `%s`, so what the role must be allowed to do on this '
-                                .'object is unknown — which is not the same as needing nothing.',
-                                $kindLabel,
-                            ),
-                        );
-                }
+            // The statements of each migration are counted from zero, so a number that does not go up belongs to the
+            // next one, and what its predecessor created until the commit is gone.
+            if ($statement->sequence <= $before) {
+                $temporary = array_filter($temporary, static fn (bool $untilCommit): bool => ! $untilCommit);
             }
 
-            $requirements = [...$requirements, ...$further?->furtherRequirementsOf($statement) ?? []];
+            $before = $statement->sequence;
+            $needed = self::neededBy($statement, $pending, $targetless, $further);
+            $renamed = self::renamedTemporaries($needed, $temporary);
+
+            foreach ($needed as $requirement) {
+                $name = self::sessionName($requirement->object);
+
+                if ($requirement->onlyLetsGo) {
+                    unset($temporary[$name]);
+
+                    continue;
+                }
+
+                // Renaming a temporary relation asks for nothing under its old name. What a driver names under the new one
+                // is needed all the same: MySQL takes CREATE and INSERT there.
+                if (isset($renamed[$name]) && self::isAboutARelation($requirement)) {
+                    continue;
+                }
+
+                if (isset($temporary[$name]) && self::isAboutARelationThatIsThere($requirement)) {
+                    if ($requirement->class === PrivilegeClass::Drop) {
+                        unset($temporary[$name]);
+                    }
+
+                    continue;
+                }
+
+                if ($requirement->class === PrivilegeClass::Temporary) {
+                    $temporary[$name] = $requirement->untilCommit;
+                }
+
+                $requirements[] = $requirement;
+            }
+
+            foreach ($renamed as $from => $to) {
+                $untilCommit = $temporary[$from];
+                unset($temporary[$from]);
+                $temporary[$to] = $untilCommit;
+            }
         }
 
         return self::deduplicated(self::withoutWhatIsDropped($requirements));
+    }
+
+    /**
+     * What one statement of the run needs, in the order its parts are read.
+     *
+     * @return list<PrivilegeRequirement>
+     */
+    private static function neededBy(CapturedStatement $statement, PendingWork $pending, ?TargetlessPrivileges $targetless, ?FurtherPrivileges $further): array
+    {
+        $own = $further?->ownRequirementsOf($statement);
+        $requirements = $own ?? [];
+
+        // The statement's own classification is its first action. Each later action of an
+        // `ALTER TABLE` list asks for rights of its own: a foreign key behind an `ADD COLUMN`
+        // needs REFERENCES on its parent as one alone does. Where the driver knows the rights on
+        // the named objects itself, no action is asked.
+        $actions = $own === null ? [
+            [$statement->statementKind, $statement->targets ?? []],
+            ...array_map(static fn (StatementAction $action): array => [$action->kind, $action->targets], $statement->actions),
+        ] : [];
+
+        foreach ($actions as $position => [$kind, $targets]) {
+            // Only the statement's own classification is the driver's to read: an action of an
+            // `ALTER TABLE` list without a target is a list the classifier could not resolve.
+            $known = $targets === [] && $position === 0 ? $targetless?->requirementsOf($statement) : null;
+
+            if ($known !== null) {
+                $requirements = [...$requirements, ...self::answered($known, $pending->declaredFor($statement))];
+
+                continue;
+            }
+
+            if ($targets === []) {
+                // No target means no object to ask about — and that is exactly the state that must
+                // not vanish. A raw `DO $$ … $$` or a driver-specific form the classifier does not
+                // know reaches here, and reporting nothing would tell a check the migration touches
+                // nothing at all.
+                $requirements[] = PrivilegeRequirement::underivable(
+                    '(unresolved)',
+                    SchemaObjectType::Table,
+                    'privilege_requirement_underivable: this statement names no object this build '
+                    .'could resolve, so what the role must be allowed to do could not be derived. '
+                    .'It is reported rather than dropped, because an object nobody classified must '
+                    .'not look like an object that needs nothing.',
+                );
+
+                continue;
+            }
+
+            // Read once, outside the loop over targets: the kind belongs to the ACTION, and
+            // recomputing it per target invites the two to drift the day one of them grows a case.
+            $class = $kind instanceof StatementKind ? self::BY_KIND[$kind->value] ?? null : null;
+            $kindLabel = $kind instanceof StatementKind ? $kind->value : '(unclassified)';
+
+            foreach ($targets as $target) {
+                // Nobody holds a right on a column, on a constraint or on an index the statement names beside
+                // its table: the right to change, to build or to drop one is a right on that table. Asked about
+                // by its own name, a column is a relation that is not there.
+                if (self::belongsToItsTable($target->type) && self::namesATable($targets)) {
+                    continue;
+                }
+
+                // Per TARGET, not per statement. A foreign key names three objects with two
+                // different needs: ownership of the table being altered, and only REFERENCES on the
+                // one being pointed at. A role very often has exactly that split.
+                //
+                // Measured, and both engines were wrong in opposite directions: PostgreSQL
+                // classifies the statement as `add_constraint` and demanded ownership of the
+                // referenced table — failing a deploy that would have worked — while MySQL
+                // classifies it as `add_foreign_key` and demanded only REFERENCES on the altered
+                // one, which lets a predeploy check pass a deploy that then fails.
+                //
+                // The same holds for an index: it is built ON a table that already exists, and that
+                // is a right on the table, not a CREATE in its schema. Measured with the product's own
+                // capture: on PostgreSQL a role that may create in the schema but does not own the
+                // table passed this check and then failed at `must be owner of table`; on MySQL a user
+                // with ALTER on the table was refused for lacking CREATE, and one with CREATE alone
+                // passed and failed at `ALTER command denied`. Dropping one is a right on the table too
+                // where the statement names it, as MySQL's does; PostgreSQL's `DROP INDEX` names the
+                // index alone.
+                $targetClass = match (true) {
+                    $target->role === TargetRole::Referenced => PrivilegeClass::References,
+                    $target->type === SchemaObjectType::Table && self::isAboutAnIndex($kind) => self::indexedTableClass($statement),
+                    default => $class,
+                };
+
+                $requirements[] = $targetClass instanceof PrivilegeClass
+                    ? PrivilegeRequirement::of($target->qualifiedName(), $target->type, $targetClass)
+                    : PrivilegeRequirement::underivable(
+                        $target->qualifiedName(),
+                        $target->type,
+                        sprintf(
+                            'privilege_requirement_underivable: this build has no privilege mapping '
+                            .'for statement kind `%s`, so what the role must be allowed to do on this '
+                            .'object is unknown — which is not the same as needing nothing.',
+                            $kindLabel,
+                        ),
+                    );
+            }
+        }
+
+        return [...$requirements, ...$further?->furtherRequirementsOf($statement) ?? []];
+    }
+
+    /**
+     * The temporary relations the statement renames, each old name with its new one.
+     *
+     * @param  list<PrivilegeRequirement>  $needed
+     * @param  array<string, bool>  $temporary
+     * @return array<string, string>
+     */
+    private static function renamedTemporaries(array $needed, array $temporary): array
+    {
+        $renamed = [];
+
+        foreach ($needed as $requirement) {
+            $name = self::sessionName($requirement->object);
+
+            if ($requirement->renamedTo !== null && isset($temporary[$name])) {
+                $renamed[$name] = $requirement->renamedTo;
+            }
+        }
+
+        return $renamed;
+    }
+
+    /**
+     * The name under which a temporary object is kept. PostgreSQL reaches one with the schema `pg_temp` in front of
+     * its name as well as without a schema.
+     */
+    private static function sessionName(string $object): string
+    {
+        return str_starts_with($object, 'pg_temp.') ? substr($object, strlen('pg_temp.')) : $object;
+    }
+
+    /** Whether the requirement is about a relation. Tables, views, sequences and indexes share their names. */
+    private static function isAboutARelation(PrivilegeRequirement $requirement): bool
+    {
+        return in_array($requirement->objectType, [
+            SchemaObjectType::Table, SchemaObjectType::View, SchemaObjectType::MaterializedView, SchemaObjectType::Sequence, SchemaObjectType::Index,
+        ], true);
+    }
+
+    /**
+     * Whether the requirement is about a relation the statement finds, and not about one it creates or about an
+     * object of another kind.
+     *
+     * The right on the partitions of a table is one of them, also where it is `CREATE` for their schemas: a
+     * temporary table has temporary partitions alone.
+     */
+    private static function isAboutARelationThatIsThere(PrivilegeRequirement $requirement): bool
+    {
+        return self::isAboutARelation($requirement)
+            && ($requirement->class !== PrivilegeClass::Create || $requirement->onItsSchema || $requirement->below instanceof DescendantReach)
+            && $requirement->class !== PrivilegeClass::Temporary;
     }
 
     /**

@@ -6,8 +6,8 @@ namespace Pushery\SQLens\Subjects;
 
 /**
  * The tables and columns a migration's `up()` asks about before it decides what to build, the
- * tables it creates from a column list, and whether its `down()` can refuse, read statically by
- * the pre-scan.
+ * tables it creates from a column list, the raw `CREATE TABLE` texts it runs, and whether its
+ * `down()` can refuse, read statically by the pre-scan.
  *
  * `if (! Schema::hasTable('ledger')) { Schema::create('ledger', ...); }` builds the table only where
  * it is missing. On a database where an earlier install already holds it, `up()` builds nothing, and
@@ -32,10 +32,16 @@ final readonly class FoundSubjects
      *                                 so the table holds no rows when it is created. Behind a guard
      *                                 the call runs only where the table is missing, so a reader that
      *                                 takes such a table for empty asks first whether it is missing
+     * @param  list<string>  $rawCreates  the texts holding a `CREATE TABLE` that `up()` hands to
+     *                                    `DB::statement()` or `DB::unprepared()` as a literal, as
+     *                                    written, sorted and each once. The parse knows no engine,
+     *                                    so what a text creates is for the reader to decide with the
+     *                                    canonicalization of the connection's driver
      */
     public function __construct(
         public array $asked,
         public bool $downCanRefuse,
         public array $created = [],
+        public array $rawCreates = [],
     ) {}
 }

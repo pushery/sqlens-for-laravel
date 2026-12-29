@@ -20,6 +20,9 @@ enum ToolRunOutcome: string
     /** The process hit its time bound and was terminated — nothing was measured. */
     case TimedOut = 'timed_out';
 
+    /** A signal ended the process before it reported anything: a crash, or a kill from outside. Nothing was measured. */
+    case Crashed = 'crashed';
+
     /** The process never started: not executable, missing interpreter, no permission. */
     case StartFailed = 'start_failed';
 

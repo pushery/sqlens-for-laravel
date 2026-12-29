@@ -35,8 +35,9 @@ namespace Pushery\SQLens\Format;
  *   rest one character at a time.
  * - **Literals.** A prefix belongs to its string: `E'…'`, `B'…'`, `X'…'`, `N'…'`, `U&'…'` on
  *   PostgreSQL, `N'…'`, `X'…'`, `B'…'`, `_utf8mb4'…'` on MySQL. A number keeps its exponent.
- * - **Escapes.** PostgreSQL's plain strings take `''` only; `E'…'` takes backslashes as well. MySQL's
- *   strings take both, because backslash escapes are its default.
+ * - **Escapes.** PostgreSQL's plain strings take `''` only; `E'…'` takes backslashes as well, also in
+ *   the part of it that stands in a later line, so an escape string is one token with all its parts.
+ *   MySQL's strings take both, because backslash escapes are its default.
  * - **Comments.** `--` to the end of the line, and on MySQL only when whitespace follows it; `#`
  *   on MySQL; `/* … * /` everywhere, nesting on PostgreSQL.
  * - **MySQL variables.** `@name` and `@@scope.name` are one token.
@@ -285,8 +286,12 @@ final readonly class SqlTokenizer
                 return new SqlToken($quote === "'" ? SqlTokenKind::String : SqlTokenKind::QuotedIdentifier, $run);
             }
 
-            if (in_array($letter, ['E', 'B', 'X', 'N'], true) && ($rest[1] ?? '') === "'") {
-                return new SqlToken(SqlTokenKind::String, $sql[$at].self::quotedRun($sql, $at + 1, "'", $letter === 'E'));
+            if ($letter === 'E' && ($rest[1] ?? '') === "'") {
+                return new SqlToken(SqlTokenKind::String, self::escapeString($sql, $at));
+            }
+
+            if (in_array($letter, ['B', 'X', 'N'], true) && ($rest[1] ?? '') === "'") {
+                return new SqlToken(SqlTokenKind::String, $sql[$at].self::quotedRun($sql, $at + 1, "'", false));
             }
 
             return null;
@@ -304,6 +309,25 @@ final readonly class SqlTokenizer
         }
 
         return null;
+    }
+
+    /**
+     * A PostgreSQL escape string with its prefix and all its parts, as they are written.
+     *
+     * PostgreSQL goes on with a string where only whitespace and `--` comments part it from the next one
+     * and a line ends between them. A backslash escapes in every part, so `'it\'s'` in the line below
+     * `E'a'` ends at its last quote, and the text behind its first one is no SQL.
+     */
+    private static function escapeString(string $sql, int $at): string
+    {
+        $run = $sql[$at].self::quotedRun($sql, $at + 1, "'", true);
+
+        while (preg_match('/\G(?:[ \t\f\x0B]|--[^\n\r]*+)*+[\n\r](?:[ \t\n\r\f\x0B]|--[^\n\r]*+[\n\r])*+(?=\')/', $sql, $between, 0, $at + strlen($run)) === 1) {
+            $run .= $between[0];
+            $run .= self::quotedRun($sql, $at + strlen($run), "'", true);
+        }
+
+        return $run;
     }
 
     /** A MySQL user or system variable, or null when this `@` opens neither. */
@@ -376,10 +400,10 @@ final readonly class SqlTokenizer
      */
     private static function dollarQuotedRun(string $sql, int $at): ?string
     {
-        // The tag is `$`, an optional identifier, `$`. An identifier here is letters, digits and
-        // underscores — and it may not START with a digit, which is exactly what separates a tag
-        // from the `$1` placeholder form.
-        if (preg_match('/\A\$([A-Za-z_][A-Za-z0-9_]*)?\$/', substr($sql, $at), $opener) !== 1) {
+        // The tag is `$`, an optional identifier, `$`. An identifier here is letters, those outside
+        // ASCII included, digits and underscores — and it may not START with a digit, which is exactly
+        // what separates a tag from the `$1` placeholder form.
+        if (preg_match('/\A\$([A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*)?\$/', substr($sql, $at), $opener) !== 1) {
             return null;
         }
 

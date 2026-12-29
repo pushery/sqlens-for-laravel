@@ -26,6 +26,8 @@ final readonly class ToolRunResult
         public int $exitCode,
         public string $stdout,
         public string $stderrExcerpt,
+        /** The signal that ended a process that crashed, and null for every other outcome. */
+        public ?int $signal = null,
     ) {}
 
     /** A run that produced an exit code — see {@see ToolRunOutcome::produced()} on why not "success". */
@@ -37,13 +39,14 @@ final readonly class ToolRunResult
     /**
      * The deterministic projection — stable key order, so two identical runs serialize identically.
      *
-     * @return array{outcome: string, exit_code: int, stderr: string}
+     * @return array{outcome: string, exit_code: int, signal?: int, stderr: string}
      */
     public function toArray(): array
     {
         return [
             'outcome' => $this->outcome->value,
             'exit_code' => $this->exitCode,
+            ...$this->signal === null ? [] : ['signal' => $this->signal],
             // stdout is deliberately absent: it is the tool's payload, often large, and belongs
             // to whatever parses it — not to a diagnostic projection that lands in a report.
             'stderr' => $this->stderrExcerpt,

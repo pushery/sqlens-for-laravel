@@ -219,9 +219,9 @@ final class LintCommand extends Command
         // The pin flag, read the strict way the run reads a pin and the validator reads the setting.
         // A pin the run cannot read would leave every version-dependent rule undetermined behind
         // exit 0, so a value such as `18.x` is named here, before anything runs.
-        $assume = $this->option('assume-server-version');
+        $assume = $this->numberOption($this->option('assume-server-version'));
 
-        if (is_string($assume) && $assume !== '' && ! ServerVersion::parsePin($assume, 'assumed') instanceof ServerVersion) {
+        if ($assume !== null && ! ServerVersion::parsePin($assume, 'assumed') instanceof ServerVersion) {
             $this->stderr()->writeln($this->translate('sqlens::messages.commands.invalid_assume_server_version', ['version' => $assume]));
 
             return ExitCode::Misconfiguration->value;
@@ -282,7 +282,7 @@ final class LintCommand extends Command
             is_string($connection) ? $connection : null,
             $this->migrationPaths($config),
             $shadow ? CaptureMode::Shadow : CaptureMode::Pretend,
-            is_string($assume) && $assume !== '' ? $assume : null,
+            $assume,
             $level,
             $categoryValues,
             strictTools: $this->strictToolsOverride(),

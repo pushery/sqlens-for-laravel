@@ -137,6 +137,19 @@ final readonly class ConnectionSeparation
         return $this->migration === null || ! $this->migrationDirect || ! $this->identitiesDiffer();
     }
 
+    /**
+     * Whether one account serves the requests and deploys the migrations, as far as the configuration
+     * says.
+     *
+     * More than {@see self::runtimeIsMigration()}, which answers for one connection: two names that
+     * authenticate as the same identity are one account as well.
+     */
+    public function isOneAccount(): bool
+    {
+        return $this->runtimeIsMigration()
+            || ($this->runtimeIdentity !== null && $this->runtimeIdentity !== '' && $this->runtimeIdentity === $this->migrationIdentity);
+    }
+
     /** Whether both identities are known and are not the same one. */
     private function identitiesDiffer(): bool
     {

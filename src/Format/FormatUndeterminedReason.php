@@ -38,6 +38,9 @@ enum FormatUndeterminedReason: string
     /** It ran and did not finish inside the budget. */
     case ToolTimedOut = 'format_tool_timed_out';
 
+    /** It ran, and a signal ended it before it answered: a crash, or a kill from outside. */
+    case ToolCrashed = 'format_tool_crashed';
+
     /** It ran, failed, and said why in a way this adapter passes through rather than interprets. */
     case ToolRefused = 'format_tool_refused';
 

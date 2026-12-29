@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushery\SQLens\Rules\Security;
 
 use Override;
+use Pushery\SQLens\Catalog\Objects\GrantOrigin;
 use Pushery\SQLens\Contracts\DeclaresJudgedObjectTypes;
 use Pushery\SQLens\Levels\Level;
 use Pushery\SQLens\Rules\RuleVerdict;
@@ -55,6 +56,9 @@ final class RuntimeDdlRule extends AbstractSchemaObjectSecurityRule implements D
      * mentions it. Reading only grants there produces silence, and silence is what a role holding
      * nothing produces too. Same rule and same id, because it is the same question — a runtime
      * connection that can change the schema — asked of the other place the answer hides.
+     *
+     * The entry PostgreSQL writes for the owner once somebody else gets a right on the object is no
+     * grant either, so the finding about the role speaks for it.
      *
      * @return non-empty-list<SchemaObjectType>
      */
@@ -133,11 +137,20 @@ final class RuntimeDdlRule extends AbstractSchemaObjectSecurityRule implements D
             return [];
         }
 
+        // What the role owns is one finding about the role, however many objects its entry stands on.
+        if ($object->getBool('counted_with_its_owner') === true) {
+            return [];
+        }
+
         return [RuleVerdict::flag($this->message($object))];
     }
 
     /**
-     * The half no grant row carries: the runtime role owns the application's tables.
+     * The half no grant row carries: the runtime role owns the application's tables or schemas, or has
+     * the rights of a role that does.
+     *
+     * Membership counts here as it does for a grant: PostgreSQL lets a member of the owning role alter
+     * and drop what that role owns. All of it is one finding, because it is one role to change.
      *
      * ## Why it speaks only when the run is looking at the runtime connection
      *
@@ -157,42 +170,78 @@ final class RuntimeDdlRule extends AbstractSchemaObjectSecurityRule implements D
      */
     private function judgeOwnership(SchemaObject $object): array
     {
-        $owned = $object->getInt('owned_tables');
-
-        if ($object->getBool('connection_role') !== true
-            || $object->getString('audited_is_runtime') !== 'yes'
-            || $owned === null
-            || $owned < 1) {
+        if ($object->getBool('connection_role') !== true || $object->getString('audited_is_runtime') !== 'yes') {
             return [];
         }
 
+        $own = $this->ownedObjects($object->getInt('owned_tables'), $object->getInt('owned_schemas'));
+        $reached = $this->ownedObjects($object->getInt('owned_tables_reached'), $object->getInt('owned_schemas_reached'));
+
+        if ($own === '' && $reached === '') {
+            return [];
+        }
+
+        $holds = [];
+        $advice = [];
+
+        if ($own !== '') {
+            $holds[] = 'OWNS '.$own;
+            $advice[] = 'Ownership follows whoever ran the migration that created the table, so this is the '
+                .'ordinary result of deploying on the connection that serves requests: create a role for '
+                .'migrations, let it own what this one owns, and give the runtime role only USAGE on the '
+                .'schemas and DML on the tables.';
+        }
+
+        if ($reached !== '') {
+            $owners = explode("\0", $object->getString('owners_reached') ?? '');
+            $holds[] = sprintf('has the rights of %s, which %s %s', implode(' and ', $owners), count($owners) === 1 ? 'OWNS' : 'OWN', $reached);
+            $advice[] = 'A member has the rights of the role it belongs to, so end that membership and grant the '
+                .'runtime role what the application needs instead.';
+        }
+
         return [RuleVerdict::flag(sprintf(
-            'the runtime role %s OWNS %d application %s, and an owner may ALTER and DROP them without '
-            .'any grant saying so — which is why no privilege list shows this. A SQL injection that '
-            .'reaches this connection can therefore change the schema rather than only the rows. '
-            .'Ownership follows whoever ran the migration that created the table, so this is the '
-            .'ordinary result of deploying on the connection that serves requests: create a role for '
-            .'migrations, let it own the tables, and give the runtime role only DML on them.',
+            'the runtime role %s %s, and an owner may ALTER and DROP them without any grant saying so — which '
+            .'is why no privilege list shows this. A SQL injection that reaches this connection can therefore '
+            .'change the schema rather than only the rows. %s',
             $object->qualifiedName,
-            $owned,
-            $owned === 1 ? 'table' : 'tables',
+            implode(', and it ', $holds),
+            implode(' ', $advice),
         ))];
+    }
+
+    /** `3 application tables and 1 schema`, or an empty string for neither. */
+    private function ownedObjects(?int $tables, ?int $schemas): string
+    {
+        $counted = [];
+
+        if ($tables !== null && $tables > 0) {
+            $counted[] = $tables.' application '.($tables === 1 ? 'table' : 'tables');
+        }
+
+        if ($schemas !== null && $schemas > 0) {
+            $counted[] = $schemas.' '.($schemas === 1 ? 'schema' : 'schemas');
+        }
+
+        return implode(' and ', $counted);
     }
 
     private function message(SchemaObject $object): string
     {
         $shared = $object->getBool('runtime_is_migration') === true;
+        $grantee = $object->getString('grantee') ?? '?';
+        $runtime = $object->getString('runtime_role') ?? $grantee;
 
         return sprintf(
-            'the runtime role %s holds %s on the %s %s, so a SQL injection that reaches this connection '
+            'the runtime role %s holds %s on the %s %s%s, so a SQL injection that reaches this connection '
             .'can change the schema rather than only the rows: it can leave a table, a function or a '
             .'trigger behind, which outlives the request. %s This rule reads PRIVILEGES, not behavior — '
             .'a clean result here does not mean the application cannot be injected, only that one '
             .'consequence of it is off the table.',
-            $object->getString('grantee') ?? '?',
+            $runtime,
             $this->privilegeList($object),
             $object->getString('target_type') ?? 'object',
             $object->getString('target') ?? '?',
+            $grantee === $runtime ? '' : ' through '.$grantee,
             $shared ? $this->sharedConnectionAdvice() : $this->separateConnectionAdvice($object),
         );
     }
@@ -209,46 +258,55 @@ final class RuntimeDdlRule extends AbstractSchemaObjectSecurityRule implements D
             .'— the fix is a second connection for migrations, not a REVOKE that would break the next deploy.';
     }
 
-    /** What to do when the connections are already separate: the runtime role has too much. */
+    /**
+     * What to do when the connections are already separate: the runtime role has too much.
+     *
+     * An owner's entry gets another answer than a grant. PostgreSQL treats an owner as holding every
+     * grant option, so it can give itself back what was revoked, and the object has to change hands.
+     * The same goes for the owner of the database, which is the one member of `pg_database_owner`: what
+     * that role holds, such as the schema `public`, has to go to whoever deploys, with the database.
+     */
     private function separateConnectionAdvice(SchemaObject $object): string
     {
+        $target = $object->getString('statement_target') ?? '';
+        $member = $object->getString('implicit_member');
+
+        if ($member !== null) {
+            $runtime = $object->getString('runtime_role') ?? '?';
+
+            return sprintf('%s owns the database, which makes it the one member of %s. ', $member, $object->getString('grantee') ?? '?')
+                .($member === $runtime
+                    ? 'Hand the database to the role that deploys: '.StatementSpan::of('ALTER DATABASE <this database> OWNER TO <the role your migrations run as>;')
+                    : sprintf('%1$s has the rights of %2$s through a membership, so end that and grant %1$s what the application needs instead.', $runtime, $member));
+        }
+
+        if ($object->getString('origin') === GrantOrigin::Owner->value) {
+            return sprintf(
+                'It holds that as the owner, and an owner can grant itself back whatever is revoked, so hand '
+                .'the object to the role that deploys: %s',
+                StatementSpan::naming('ALTER %s OWNER TO <the role your migrations run as>;', $target),
+            );
+        }
+
         return sprintf(
             'Revoke them once the migration connection is the one that deploys: %s',
             StatementSpan::naming(
                 sprintf('REVOKE %s ON %%s FROM %%s;', $this->privilegeList($object)),
-                $object->getString('statement_target') ?? '',
+                $target,
                 $object->getString('statement_grantee') ?? '',
             ),
         );
     }
 
     /**
-     * What the grant carries, in names a reader can put in a `REVOKE`.
+     * What the grant carries that changes the schema, in names a reader can put in a `REVOKE`.
      *
-     * The canonical list alone will not do here, and the reason is the same one that made this rule
-     * silent on MySQL: nearly every MySQL privilege that changes a schema maps to the unmapped case,
-     * so a message built from it would tell somebody their role holds "other, other, other". The
-     * engine's own names are carried on the subject precisely so they can be said out loud.
-     *
-     * Unmapped names first and canonical ones after, both sorted, so two runs over an unchanged
-     * server produce the same sentence.
+     * Only those: the `USAGE` on the schema and the `SELECT` on the table are what the application
+     * runs on, and a statement that revoked the whole grant would take them along.
      */
     private function privilegeList(SchemaObject $object): string
     {
-        $engine = array_values(array_filter(explode(',', $object->getString('other_privileges') ?? '')));
-
-        $canonical = array_values(array_filter(
-            explode(',', $object->getString('privileges') ?? ''),
-            // `other` is the placeholder for exactly the names already listed above it.
-            static fn (string $name): bool => $name !== '' && $name !== 'other',
-        ));
-
-        sort($engine);
-        sort($canonical);
-
-        $names = [...$engine, ...array_map(strtoupper(...), $canonical)];
-
-        return $names === [] ? 'those privileges' : implode(', ', $names);
+        return str_replace(',', ', ', $object->getString('structural_privileges') ?? '');
     }
 
     /**

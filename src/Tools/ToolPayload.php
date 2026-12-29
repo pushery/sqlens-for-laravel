@@ -61,7 +61,7 @@ final readonly class ToolPayload
      *
      * Every statement gets its terminator back (the splitter took it off) and its own line,
      * which is what keeps the spans meaningful. A statement can still span several lines — a
-     * multi-line string literal survives canonicalization byte-exact — so the span is counted
+     * multi-line string literal and a comment survive canonicalization — so the span is counted
      * from the text rather than assumed to be one line each.
      *
      * @param  list<CanonicalStatement>  $statements
@@ -73,8 +73,7 @@ final readonly class ToolPayload
         $line = 1;
 
         foreach ($statements as $index => $statement) {
-            $text = rtrim($statement->canonicalSql);
-            $text = str_ends_with($text, ';') ? $text : $text.';';
+            $text = self::terminated(rtrim($statement->canonicalSql));
 
             $height = substr_count($text, "\n") + 1;
             $spans[] = new ToolStatementSpan($index, $line, $line + $height - 1);
@@ -84,5 +83,21 @@ final readonly class ToolPayload
         }
 
         return new self($sql, $statements, $spans);
+    }
+
+    /**
+     * The statement with its terminator, on a line of its own where the last line can hold a line comment.
+     *
+     * Behind such a comment the terminator would be a part of it, and the tool would read this statement and the
+     * next as one. Two dashes or a number sign in a literal or an operator get the line as well, which says the
+     * same to the tool.
+     */
+    private static function terminated(string $text): string
+    {
+        if (preg_match('/(?:--|#)[^\n]*\z/', $text) === 1) {
+            return $text."\n;";
+        }
+
+        return str_ends_with($text, ';') ? $text : $text.';';
     }
 }

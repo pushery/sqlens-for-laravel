@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Pushery\SQLens\Drivers\Pgsql\Deploy;
 
-use Pushery\SQLens\Catalog\Activity\ActivityRequest;
-use Pushery\SQLens\Contracts\ActivityReader;
+use Illuminate\Database\Connection;
+use Pushery\SQLens\Attributes\RawSql;
 use Pushery\SQLens\Contracts\PostdeployCheck;
 use Pushery\SQLens\Contracts\PreflightCheck;
 use Pushery\SQLens\Deploy\CheckResult;
@@ -13,7 +13,8 @@ use Pushery\SQLens\Deploy\Contracts\ProducesDebt;
 use Pushery\SQLens\Deploy\PendingWork;
 use Pushery\SQLens\Deploy\PostdeployContext;
 use Pushery\SQLens\Deploy\PreflightContext;
-use Pushery\SQLens\Findings\CredentialRedactor;
+use Pushery\SQLens\Findings\CompositeCredentialRedactor;
+use Pushery\SQLens\Findings\DowntimeClass;
 use Pushery\SQLens\Findings\Finding;
 use Pushery\SQLens\Findings\Outcome;
 use Pushery\SQLens\Findings\UndeterminedReason;
@@ -37,19 +38,30 @@ use Throwable;
  *
  * `indisvalid = false` is LEGITIMATE while a `CREATE INDEX CONCURRENTLY` is in flight — and
  * immediately after `migrate --force` that is the realistic case, not the exotic one. A deploy that
- * kicked off a concurrent build would otherwise be told, seconds later, that it left wreckage behind.
+ * kicked off a concurrent build would otherwise be told, seconds later, to drop it.
  *
- * So the activity views are consulted for a build running against the same relation, and a finding
- * that collides with one is downgraded to `undetermined` with the reason named. Downgraded, never
- * dropped: "an index is invalid and something is still building it" is a real state somebody may
- * want to look at again in a minute, and silence would end that conversation.
+ * So when the inner check reports something, the invalid indexes are read once more, this time with
+ * `pg_stat_progress_create_index`, and each finding is judged on its own:
  *
- * ## Why the downgrade cannot become a pass
+ * - no build on its table: the finding stands as it is;
+ * - a build on its table: `undetermined`, {@see UndeterminedReason::IndexBuildInProgress};
+ * - a build in this database whose table this role may not see: `undetermined`,
+ *   {@see UndeterminedReason::InvalidIndexFoundButBuildsUnverifiable}.
  *
- * Three things stop the check from answering: a running build, activity views that cannot be read,
- * and a catalog that cannot be read. All three are `undetermined` with their own reason, and none
- * of them is a `pass` — the difference between "no invalid index" and "could not tell" is the whole
- * value of running this after a deploy at all.
+ * The match is by table, because a running `REINDEX CONCURRENTLY` reports the index it replaces and
+ * not the transient one that is invalid meanwhile. A real leftover on a table that is being built on
+ * is therefore held too, until the build has finished. A table and its TOAST table count as one, on
+ * both sides of the match: `REINDEX TABLE CONCURRENTLY` rebuilds the indexes of both in one run, and
+ * the view names one of the two tables at a time.
+ *
+ * A held finding stays in the report, with its rule, its place and both of its axes, and without the
+ * advice to drop the index: following it would remove the index somebody is building.
+ *
+ * ## Why holding a finding cannot become a pass
+ *
+ * A held finding is `undetermined` with its reason named, and so is every finding when the second
+ * reading fails. Only an index that reading no longer lists as invalid is left out: it was finished
+ * or dropped between the two.
  */
 final readonly class PostdeployInvalidIndexCheck implements PostdeployCheck, ProducesDebt
 {
@@ -115,72 +127,214 @@ final readonly class PostdeployInvalidIndexCheck implements PostdeployCheck, Pro
             return $result;
         }
 
-        if (! $context->activity instanceof ActivityReader) {
-            return CheckResult::undetermined(
-                $this->id(),
-                UndeterminedReason::InvalidIndexFoundButBuildsUnverifiable,
-                ''.count($result->findings).' index(es) '
-                .'report `indisvalid = false`, and this run has no activity reader — so whether a '
-                .'`CREATE INDEX CONCURRENTLY` is still building them could not be established. '
-                .'Immediately after a deploy that is the likely explanation, and reporting wreckage '
-                .'here would be wrong more often than right.',
-                $result->findings,
-            );
-        }
-
         try {
-            $building = $this->relationsUnderBuild($context->activity);
+            $indexes = $this->invalidIndexes($context);
         } catch (Throwable $failure) {
-            return CheckResult::undetermined(
-                $this->id(),
-                UndeterminedReason::ActivityUnreadable,
-                ''.count($result->findings).' index(es) report '
-                .'`indisvalid = false`, and the activity views could not be read, so a build still '
-                .'in flight could not be ruled out: '.new CredentialRedactor()->redact($failure->getMessage()),
-                $result->findings,
-            );
+            // Both halves over the server's words alone, never over the sentences built around them,
+            // so an index whose name equals a configured value keeps its name.
+            return $this->unreadable($result->findings, new CompositeCredentialRedactor()->redact($failure->getMessage()));
         }
 
-        if ($building === []) {
-            // Nothing is building anything. The finding stands, and this is the state the whole
-            // check exists for: the deploy has finished and left an index nobody is completing.
-            return $result;
+        $failed = [];
+        $held = [];
+        $first = null;
+        $building = [];
+        $hidden = [];
+
+        foreach ($result->findings as $finding) {
+            $index = $indexes[(string) $finding->location->objectName] ?? null;
+
+            // The index became valid or was dropped between the two readings.
+            if ($index === null) {
+                continue;
+            }
+
+            if ($index['build'] === 'none') {
+                $failed[] = $finding;
+
+                continue;
+            }
+
+            if ($index['build'] === 'running') {
+                $why = UndeterminedReason::IndexBuildInProgress;
+                $building[] = $index['on'];
+                $message = 'The index `%s` on `%s` is INVALID, and an index build is running on that table. A build '
+                    .'leaves its index invalid until it has finished, so this may be the one still being built. '
+                    .'Check again once the build has finished.';
+            } else {
+                $why = UndeterminedReason::InvalidIndexFoundButBuildsUnverifiable;
+                $hidden[] = $index['on'];
+                $message = 'The index `%s` on `%s` is INVALID, and an index build in this database hides its table '
+                    .'from this role, so it may be building this one. A role with `pg_read_all_stats` sees which '
+                    .'table a build is on. Check again once the build has finished.';
+            }
+
+            $first ??= $why;
+            $held[] = $this->held($finding, $why, sprintf($message, $index['name'], $index['table']));
+        }
+
+        if ($failed !== []) {
+            return CheckResult::fail($this->id(), [...$failed, ...$held]);
+        }
+
+        // Nothing failed and nothing is held: every index was finished or dropped meanwhile.
+        if ($first === null) {
+            return CheckResult::pass($this->id());
+        }
+
+        $why = [];
+
+        if ($building !== []) {
+            $why[] = 'an index build is running on '.implode(', ', array_unique($building))
+                .', and a build leaves its index invalid until it has finished';
+        }
+
+        if ($hidden !== []) {
+            $why[] = 'an index build in this database hides its table from this role, so none on '
+                .implode(', ', array_unique($hidden)).' could be ruled out';
         }
 
         return CheckResult::undetermined(
             $this->id(),
-            UndeterminedReason::IndexBuildInProgress,
-            'a `CREATE INDEX CONCURRENTLY` is still running against '
-            .implode(', ', $building).', and an index under construction reports '
-            .'`indisvalid = false` legitimately. The finding is held rather than dropped — check '
-            .'again once the build finishes, because the same reading will mean the opposite then.',
-            $result->findings,
+            $first,
+            sprintf(
+                '%d index(es) report `indisvalid = false` and are held rather than reported as leftovers: %s. '
+                .'Check again once the build has finished.',
+                count($held),
+                implode('; ', $why),
+            ),
+            $held,
         );
     }
 
     /**
-     * The relations a concurrent index build is currently running against.
+     * Every index the catalog marks invalid, under the name the inner check writes into a location,
+     * with its table and with whether a build is running on that table.
      *
-     * @return list<string>
+     * The build state is decided as the catalog reader decides it: only builds of this database,
+     * matched by table, a TOAST table counting as the table it belongs to. Without
+     * `pg_read_all_stats` the view still lists another role's build, with its relation hidden, and
+     * such a build reads as `unverifiable` rather than as none.
+     *
+     * The catalog reader reads no index in `pg_toast`, so only its builds need the TOAST table
+     * resolved. This reading lists those indexes too and resolves both sides.
+     *
+     * @return array<string, array{name: string, table: string, on: string, build: string}>
      */
-    private function relationsUnderBuild(ActivityReader $activity): array
+    #[RawSql(reason: 'reads pg_index.indisvalid together with pg_stat_progress_create_index; whether a build is running on a table is a server fact with no model equivalent')]
+    private function invalidIndexes(PostdeployContext $context): array
     {
-        $relations = [];
+        $rows = $context->session->read(static fn (Connection $db): array => $db->select(<<<'SQL'
+            WITH builds AS MATERIALIZED (
+                -- A build on a TOAST table counts for the table it belongs to. A hidden relation
+                -- joins nothing and stays NULL.
+                SELECT COALESCE(owning.oid, p.relid) AS relid
+                  FROM pg_catalog.pg_stat_progress_create_index p
+                  LEFT JOIN pg_catalog.pg_class owning ON owning.reltoastrelid = p.relid
+                 WHERE p.datid = (SELECT d.oid FROM pg_catalog.pg_database d
+                                   WHERE d.datname = pg_catalog.current_database())
+            )
+            SELECT n.nspname AS schema_name,
+                   c.relname AS index_name,
+                   t.relname AS table_name,
+                   CASE
+                       WHEN EXISTS (SELECT 1 FROM builds b
+                                     WHERE b.relid = COALESCE(parent.oid, i.indrelid)) THEN 'running'
+                       WHEN EXISTS (SELECT 1 FROM builds b WHERE b.relid IS NULL) THEN 'unverifiable'
+                       ELSE 'none'
+                   END AS build_state
+              FROM pg_catalog.pg_index i
+              JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
+              JOIN pg_catalog.pg_class t ON t.oid = i.indrelid
+              JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+              -- For an index on a TOAST table: the table that TOAST table belongs to.
+              LEFT JOIN pg_catalog.pg_class parent ON parent.reltoastrelid = i.indrelid
+             WHERE i.indisvalid = false
+             ORDER BY n.nspname, t.relname, c.relname
+            SQL));
 
-        foreach ($activity->read(new ActivityRequest)->longRunningSessions as $session) {
-            $relation = $session->relation;
+        $indexes = [];
 
-            if ($relation !== null && $relation !== '') {
-                $relations[] = $relation;
-            }
+        foreach ($rows as $raw) {
+            $row = (object) $raw;
+            $schema = $this->text($row, 'schema_name');
+            $name = $this->text($row, 'index_name');
+            $table = $this->text($row, 'table_name');
+
+            $indexes[$schema === '' ? $name : $schema.'.'.$name] = [
+                'name' => $name,
+                'table' => $table,
+                'on' => $schema === '' ? $table : $schema.'.'.$table,
+                'build' => $this->text($row, 'build_state'),
+            ];
         }
 
-        // Sorted and deduplicated: the reason travels into a report that must be byte-identical
-        // across two runs over an unchanged instance.
-        $relations = array_values(array_unique($relations));
-        sort($relations);
+        return $indexes;
+    }
 
-        return $relations;
+    /**
+     * Every finding held, because the second reading failed and no build could be ruled out.
+     *
+     * The server's words travel in each finding as well as in the reason: a report built from the
+     * findings carries no other sentence, and they are what says which privilege is missing. They
+     * arrive with the configured values and the coordinates already taken out.
+     *
+     * @param  list<Finding>  $findings
+     */
+    private function unreadable(array $findings, string $serverSaid): CheckResult
+    {
+        $held = array_map(
+            fn (Finding $finding): Finding => $this->held($finding, UndeterminedReason::ActivityUnreadable, sprintf(
+                'The index `%s` is INVALID, and the running index builds could not be read, so one still making '
+                .'it could not be ruled out: %s',
+                (string) $finding->location->objectName,
+                $serverSaid,
+            )),
+            $findings,
+        );
+
+        return CheckResult::undetermined(
+            $this->id(),
+            UndeterminedReason::ActivityUnreadable,
+            sprintf(
+                '%d index(es) report `indisvalid = false`, and the running index builds could not be read, so a '
+                .'build still in flight could not be ruled out: %s',
+                count($findings),
+                $serverSaid,
+            ),
+            $held,
+        );
+    }
+
+    /**
+     * The inner finding, held: the same rule, place and axes, an outcome that says the question is
+     * open, and a message of its own, so the advice to drop the index does not travel with it.
+     */
+    private function held(Finding $finding, UndeterminedReason $why, string $message): Finding
+    {
+        $held = Finding::undetermined(
+            ruleId: $finding->ruleId,
+            messagePrefix: $finding->messagePrefix,
+            message: $message,
+            reason: $why,
+            location: $finding->location,
+            category: $finding->category,
+            level: $finding->level,
+            stability: $finding->stability,
+            documentationUrl: $finding->documentationUrl,
+            context: $finding->context,
+            severity: $finding->severity,
+        );
+
+        return $finding->downtimeClass instanceof DowntimeClass ? $held->withDowntimeClass($finding->downtimeClass) : $held;
+    }
+
+    /** One column as a string; anything that is not a scalar is no name. */
+    private function text(object $row, string $column): string
+    {
+        $value = $row->{$column} ?? null;
+
+        return is_scalar($value) ? (string) $value : '';
     }
 
     /**

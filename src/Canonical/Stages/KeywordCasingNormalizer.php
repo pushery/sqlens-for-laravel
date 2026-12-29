@@ -107,14 +107,15 @@ final readonly class KeywordCasingNormalizer implements CanonicalizationStage
                 continue;
             }
 
-            if ($this->driver->supportsDollarQuotedStrings() && $char === '$' && preg_match('/\G\$\w*\$/', $sql, $matches, 0, $i) === 1) {
-                $tag = $matches[0];
-                $close = strpos($sql, $tag, $i + strlen($tag));
-                if ($close === false) {
+            $tag = $char === '$' && $this->driver->supportsDollarQuotedStrings() ? QuotedSpan::openingDollarTagAt($sql, $i) : null;
+
+            if ($tag !== null) {
+                $end = QuotedSpan::endOfDollarQuoted($sql, $i, $tag);
+
+                if ($end === null) {
                     return CanonicalizationFailure::unterminatedLiteral('dollar-quoted string');
                 }
 
-                $end = $close + strlen($tag);
                 $out .= substr($sql, $i, $end - $i);
                 $i = $end;
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushery\SQLens\Capture\PreScan;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
@@ -24,7 +25,8 @@ use Pushery\SQLens\Subjects\FoundSubjects;
 
 /**
  * Reads {@see FoundSubjects} off a parsed migration: the tables and columns `up()` asks about in a
- * guard, the tables it creates from a column list, and whether `down()` can throw.
+ * guard, the tables it creates from a column list, the raw `CREATE TABLE` texts it runs, and whether
+ * `down()` can throw.
  *
  * A question counts where it decides a branch, the reading {@see SchemaIntrospectionGuardDetector}
  * makes, so a guard whose answer reaches the branch through a variable or a helper's return counts
@@ -56,6 +58,7 @@ final readonly class FoundSubjectsReader
 
         $asked = [];
         $created = [];
+        $rawCreates = [];
 
         foreach ($migration->calls() as $call) {
             if (! in_array($call['scope'], $up, true)) {
@@ -66,6 +69,10 @@ final readonly class FoundSubjectsReader
             // takes the table for empty asks whether it is missing before it does.
             if ($call['target']->targets(Schema::class, 'create')) {
                 array_push($created, ...$this->createdBy($call['node']));
+            }
+
+            if ($call['target']->targets(DB::class, 'statement') || $call['target']->targets(DB::class, 'unprepared')) {
+                array_push($rawCreates, ...$this->rawCreateIn($call['node']));
             }
 
             if (! $call['context']->insideCondition) {
@@ -83,8 +90,10 @@ final readonly class FoundSubjectsReader
         sort($asked, SORT_STRING);
         $created = array_values(array_unique($created));
         sort($created, SORT_STRING);
+        $rawCreates = array_values(array_unique($rawCreates));
+        sort($rawCreates, SORT_STRING);
 
-        return new FoundSubjects($asked, $this->canThrow($migration, $down), $created);
+        return new FoundSubjects($asked, $this->canThrow($migration, $down), $created, $rawCreates);
     }
 
     /**
@@ -105,6 +114,24 @@ final readonly class FoundSubjectsReader
         }
 
         return $blueprint->value instanceof Closure || $blueprint->value instanceof ArrowFunction ? [$table] : [];
+    }
+
+    /**
+     * The text a raw statement call runs, where it is a literal that holds a `CREATE TABLE`. A
+     * nowdoc is one, and so is a heredoc without a variable. Nothing for a text put together at run
+     * time: the parse cannot see what it says.
+     *
+     * The words only leave out the other statements. Which table a text creates, and from what, is
+     * read by the canonicalization of the connection's driver.
+     *
+     * @return list<string>
+     */
+    private function rawCreateIn(Node $call): array
+    {
+        $arguments = $call instanceof CallLike && ! $call->isFirstClassCallable() ? $call->getArgs() : [];
+        $sql = ($arguments[0] ?? null)?->value;
+
+        return $sql instanceof String_ && preg_match('/\bCREATE\b[A-Z\s]*\bTABLE\b/i', $sql->value) === 1 ? [$sql->value] : [];
     }
 
     /**

@@ -15,9 +15,11 @@ use Pushery\SQLens\Contracts\ActivityReader;
 use Pushery\SQLens\Contracts\PreflightCheck;
 use Pushery\SQLens\Deploy\CheckResult;
 use Pushery\SQLens\Deploy\DeployNotice;
+use Pushery\SQLens\Deploy\DescendantReach;
 use Pushery\SQLens\Deploy\PreflightContext;
 use Pushery\SQLens\Drivers\Pgsql\Canonical\PgsqlCanonicalization;
 use Pushery\SQLens\Drivers\Pgsql\Rules\Support\ShareUpdateExclusiveAlter;
+use Pushery\SQLens\Drivers\Pgsql\Rules\Support\TriggerPolicyOrRule;
 use Pushery\SQLens\Findings\CredentialRedactor;
 use Pushery\SQLens\Findings\DowntimeClass;
 use Pushery\SQLens\Findings\Finding;
@@ -40,13 +42,14 @@ use Throwable;
  * anywhere reports an error.
  *
  * Not every statement asks for that lock, and the report says what the statement really takes.
- * Adding a foreign key takes SHARE ROW EXCLUSIVE, which a transaction that only READ the table does
- * not delay, while one that wrote to it does; validating a constraint, like changing a maintenance
- * storage parameter such as `fillfactor`, takes SHARE UPDATE EXCLUSIVE, which no read and no write
- * delays. A `DROP INDEX` names only its index and takes ACCESS EXCLUSIVE
- * on the index's TABLE, which the catalog is asked for. A `REINDEX` takes SHARE on the table and
- * ACCESS EXCLUSIVE on each index it rebuilds, and a `REFRESH MATERIALIZED VIEW` ACCESS EXCLUSIVE
- * on the view, each unless it runs concurrently.
+ * Adding a foreign key or a trigger takes SHARE ROW EXCLUSIVE, and building an index SHARE. A
+ * transaction that only read the table delays neither, while one that wrote to it delays both.
+ * Validating a constraint, like changing a maintenance storage parameter such as `fillfactor`, takes
+ * SHARE UPDATE EXCLUSIVE, which no read and no write delays. A `DROP INDEX` names only its index and
+ * takes ACCESS EXCLUSIVE on the table of the index, which the catalog is asked for. A `TRUNCATE …
+ * CASCADE` takes it on every table that references an emptied one as well, and the catalog says which
+ * those are. A `REINDEX` takes SHARE on the table and ACCESS EXCLUSIVE on each index it rebuilds, and
+ * a `REFRESH MATERIALIZED VIEW` ACCESS EXCLUSIVE on the view, each unless it runs concurrently.
  *
  * `CREATE INDEX CONCURRENTLY` and `REINDEX … CONCURRENTLY` are the other shape and need their own
  * branch: they wait for ALL older transactions to finish, not only the ones on their own table. A
@@ -113,22 +116,31 @@ final readonly class LockBlockerCheck implements PreflightCheck
 
     /**
      * What the migration's lock on a relation is, weakest first, so a relation two statements name
-     * keeps the stronger one. Only the first lets a reader's lock through; the others decide which
-     * sentence the finding says.
+     * keeps the stronger one. Each decides which sentence the finding says.
      *
      * @var list<string>
      */
     private const array TAKES = [
-        // Adding a foreign key: writers wait, readers carry on.
-        'share_row_exclusive',
+        ...self::LETS_READERS_THROUGH,
         // A REINDEX: SHARE on the table and ACCESS EXCLUSIVE on each index it rebuilds. A reader of
         // the table counts, because a query that used one of the indexes holds a lock on it, and the
         // reading names the table.
         'reindex',
+        // The CASCADE of a TRUNCATE: ACCESS EXCLUSIVE on a table the statement does not name, so a
+        // statement that does name it decides the sentence.
+        'cascade',
         'access_exclusive',
         // A refresh of a materialized view, which only ever names the view.
         'refresh',
     ];
+
+    /**
+     * The locks a reader's does not delay: writers wait, readers carry on. SHARE for an index build, SHARE
+     * ROW EXCLUSIVE for a new trigger and for a foreign key.
+     *
+     * @var list<string>
+     */
+    private const array LETS_READERS_THROUGH = ['create_index', 'create_trigger', 'share_row_exclusive'];
 
     public function id(): string
     {
@@ -160,13 +172,15 @@ final readonly class LockBlockerCheck implements PreflightCheck
         }
 
         try {
-            $targets = $this->lockTargets($context);
+            [$targets, $above] = $this->lockTargets($context);
         } catch (Throwable $failure) {
             return CheckResult::undetermined(
                 self::ID,
                 UndeterminedReason::ActivityUnreadable,
-                'the catalog could not say which table a dropped or rebuilt index belongs to, so what is holding '
-                .'locks on that table is unknown: '.new CredentialRedactor()->redact($failure->getMessage()),
+                'the catalog could not say which table a dropped or rebuilt index belongs to, which tables '
+                .'the CASCADE of a TRUNCATE goes on to, or which partitions and heirs the tables of the pending '
+                .'statements have, so what is holding locks on them is unknown: '
+                .new CredentialRedactor()->redact($failure->getMessage()),
             );
         }
 
@@ -200,7 +214,7 @@ final readonly class LockBlockerCheck implements PreflightCheck
             $blocked = $this->blockedTarget($session, $targets);
 
             if ($blocked !== null) {
-                $findings[] = $this->blocker($context, $session, $blocked, $targets[$blocked]);
+                $findings[] = $this->blocker($context, $session, $blocked, $targets[$blocked], $above[$blocked] ?? null);
             }
         }
 
@@ -252,14 +266,26 @@ final readonly class LockBlockerCheck implements PreflightCheck
      *
      * Read from the statements' own `targets`, which the capture already resolved. Parsing the SQL
      * here would be a second classification that can disagree with the one the report is built on.
-     * The one exception is an index named alone, by a `DROP INDEX` or a `REINDEX INDEX`: its table is
-     * asked of the catalog ({@see IndexTables}).
+     * The table an `ATTACH PARTITION` or a `DETACH PARTITION` names in its clause is no target there and
+     * is read from the statement ({@see LockReach::namedPartition()}). Three kinds of table are named by no
+     * statement and asked of the catalog: the one an index belongs to that a `DROP INDEX` or a
+     * `REINDEX INDEX` names alone ({@see IndexTables}), those the `CASCADE` of a `TRUNCATE` goes on to
+     * ({@see TruncatedTables}), and those below a table a statement names ({@see TablesBelow}).
      *
-     * @return array<string, string> relation => the lock taken there, one of {@see self::TAKES}
+     * The strongest lock taken on a table counts, under the spelling the migration writes it in. A table the
+     * statements write with its schema and without it stands here under both, and so can one the catalog
+     * answers with its schema, that of a dropped index or one a `CASCADE` goes on to, beside a statement
+     * that writes it without. {@see self::blockedTarget()} takes the stronger lock of the two, and a table
+     * below a named one joins the spelling that already carries the strongest.
+     *
+     * @return array{array<string, string>, array<string, string>} relation => the lock taken there, one of
+     *                                                             {@see self::TAKES}, and relation => what the
+     *                                                             finding says about how the lock gets there
      */
     private function lockTargets(PreflightContext $context): array
     {
         $targets = [];
+        $below = [];
         $droppedIndexes = [];
         $reindexedIndexes = [];
 
@@ -289,6 +315,7 @@ final readonly class LockBlockerCheck implements PreflightCheck
                             $reindexedIndexes[] = $target->catalogName(new PgsqlCanonicalization);
                         } elseif ($target->type === SchemaObjectType::Table && $target->isSubject()) {
                             $this->take($targets, $target->catalogName(new PgsqlCanonicalization), 'reindex');
+                            $this->goBelow($below, $target->catalogName(new PgsqlCanonicalization), 'reindex', LockReach::of($statement, $target->qualifiedName()));
                         }
                     }
                 }
@@ -306,6 +333,31 @@ final readonly class LockBlockerCheck implements PreflightCheck
                         }
                     }
                 }
+
+                continue;
+            }
+
+            // A build that is not concurrent takes SHARE on its table. The concurrent one waits in the branch
+            // for concurrent builds.
+            if ($statement->statementKind === StatementKind::CreateIndex) {
+                if (! $concurrent) {
+                    foreach ($statement->targets ?? [] as $target) {
+                        if ($target->type === SchemaObjectType::Table && $target->isSubject()) {
+                            $this->take($targets, $target->catalogName(new PgsqlCanonicalization), 'create_index');
+                            $this->goBelow($below, $target->catalogName(new PgsqlCanonicalization), 'create_index', LockReach::of($statement, $target->qualifiedName()));
+                        }
+                    }
+                }
+
+                continue;
+            }
+
+            $named = TriggerPolicyOrRule::read($statement->statementKind, $statement->judgedSql() ?? '');
+
+            if ($named instanceof TriggerPolicyOrRule) {
+                $take = $named->letsReadersThrough ? 'create_trigger' : 'access_exclusive';
+                $this->take($targets, $named->catalogName(), $take);
+                $this->goBelow($below, $named->catalogName(), $take, LockReach::of($statement, $named->table));
 
                 continue;
             }
@@ -345,31 +397,168 @@ final readonly class LockBlockerCheck implements PreflightCheck
                 // compares with `relname`. The canonical form quotes `"Orders"`, which never equals
                 // `Orders`, and a session holding that table went unreported.
                 $this->take($targets, $target->catalogName(new PgsqlCanonicalization), $take);
+                $this->goBelow($below, $target->catalogName(new PgsqlCanonicalization), $take, LockReach::of($statement, $target->qualifiedName()));
+            }
+
+            // Attaching and detaching lock the table in the clause, and its partitions, ACCESS EXCLUSIVE.
+            $partition = LockReach::namedPartition($statement);
+
+            if ($partition !== null) {
+                $this->take($targets, $partition, 'access_exclusive');
+                $this->goBelow($below, $partition, 'access_exclusive', [DescendantReach::toPartitions()]);
             }
         }
 
+        // Every table the migration names, in the spelling it writes, whatever lock that statement takes there.
+        $written = array_fill_keys([...array_keys($targets), ...$this->namedTables($context->pending->statements)], true);
+        // The locks those statements take there themselves, before the catalog adds any.
+        $ownLocks = $targets;
+
+        // An index of a partitioned table has one in every partition, and it is dropped and rebuilt with those.
         foreach (IndexTables::of($context->session, $droppedIndexes) as $table) {
             $this->take($targets, $table, 'access_exclusive');
+            $this->goBelow($below, $table, 'access_exclusive', [DescendantReach::toPartitions()], byIndex: true);
         }
 
         foreach (IndexTables::of($context->session, $reindexedIndexes) as $table) {
             $this->take($targets, $table, 'reindex');
+            $this->goBelow($below, $table, 'reindex', [DescendantReach::toPartitions()], byIndex: true);
         }
 
-        return $targets;
+        foreach (TruncatedTables::reachedByCascade($context->session, $context->pending->statements) as $table) {
+            $this->take($targets, $table, 'cascade');
+        }
+
+        // Last, so that a table a statement names keeps the sentence about that statement where it takes as
+        // strong a lock, whether the statement writes it with its schema or without.
+        $above = [];
+
+        foreach ($below as ['take' => $take, 'reach' => $reach, 'byIndex' => $byIndex, 'tables' => $tables]) {
+            foreach (TablesBelow::of($context->session, $tables, $reach) as $relation => $found) {
+                $names = $found['bare'] === null ? [$relation] : [$relation, $found['bare']];
+                $spelled = array_find($names, static fn (string $name): bool => isset($written[$name]));
+                // A spelling that carries a lock, the stronger one of two, goes before one a statement only writes.
+                $locked = array_values(array_filter($names, static fn (string $name): bool => isset($targets[$name])));
+                $name = $this->strongest($locked, $targets) ?? $spelled ?? $relation;
+
+                // Two takes can be one lock, as a new trigger's and a foreign key's are, which `take()` tells apart.
+                if (isset($ownLocks[$name]) && $this->lockOnTable($ownLocks[$name]) >= $this->lockOnTable($take)) {
+                    continue;
+                }
+
+                if ($this->take($targets, $name, $take)) {
+                    $above[$name] = $this->reachedFrom($found['above'], $written, $reach, $byIndex, $spelled !== null);
+                }
+            }
+        }
+
+        return [$targets, $above];
     }
 
     /**
-     * Record the lock a statement takes on a relation, keeping the stronger of two.
+     * The tables the statements name, as the catalog holds them.
+     *
+     * @param  list<CapturedStatement>  $statements
+     * @return list<string>
+     */
+    private function namedTables(array $statements): array
+    {
+        $tables = [];
+
+        foreach ($statements as $statement) {
+            $targets = $statement->targets ?? [];
+
+            foreach ($statement->actions as $action) {
+                $targets = [...$targets, ...$action->targets];
+            }
+
+            foreach ($targets as $target) {
+                if ($target->type === SchemaObjectType::Table) {
+                    $tables[] = $target->catalogName(new PgsqlCanonicalization);
+                }
+            }
+        }
+
+        return $tables;
+    }
+
+    /**
+     * What a finding says about a table whose lock comes from above: which table the migration names there,
+     * and which of the tables below that one take its lock.
+     *
+     * @param  non-empty-list<string>  $above  the names of the table it is below, the one with the schema first
+     * @param  array<string, true>  $written  the tables the migration names
+     * @param  bool  $byIndex  whether the statement there names an index of that table, and not the table
+     * @param  bool  $writtenToo  whether the migration itself names, elsewhere, the table the finding is about
+     */
+    private function reachedFrom(array $above, array $written, DescendantReach $reach, bool $byIndex, bool $writtenToo): string
+    {
+        $table = array_find($above, static fn (string $name): bool => isset($written[$name])) ?? $above[0];
+        $tables = match (true) {
+            $reach->directlyBelow => "directly below `{$table}`.",
+            $reach->partitionsAlone => "below `{$table}`, its partitions.",
+            default => "below `{$table}`, its partitions and the tables that inherit from it.",
+        };
+
+        $source = $byIndex ? "an index of `{$table}`" : "`{$table}`";
+        $lead = $writtenToo
+            ? " That lock comes from the statement about {$source}"
+            : " The migration names {$source} and not that table";
+
+        return "{$lead}: PostgreSQL takes the same lock on the tables {$tables}";
+    }
+
+    /**
+     * Record the lock a statement takes on a relation, keeping the stronger of two, and say whether it is the one kept.
      *
      * @param  array<string, string>  $targets
      */
-    private function take(array &$targets, string $relation, string $take): void
+    private function take(array &$targets, string $relation, string $take): bool
     {
         $strength = array_flip(self::TAKES);
 
-        if (! isset($targets[$relation]) || $strength[$take] > $strength[$targets[$relation]]) {
-            $targets[$relation] = $take;
+        if (isset($targets[$relation]) && $strength[$take] <= $strength[$targets[$relation]]) {
+            return false;
+        }
+
+        $targets[$relation] = $take;
+
+        return true;
+    }
+
+    /**
+     * How strong the lock of a take is on the table itself, the higher the stronger.
+     *
+     * A REINDEX takes SHARE on the table and ACCESS EXCLUSIVE on each index it rebuilds, and a reader of the table
+     * waits for it too, so it counts as stronger than the three that let readers through and as weaker than
+     * ACCESS EXCLUSIVE on the table.
+     */
+    private function lockOnTable(string $take): int
+    {
+        return match ($take) {
+            // SHARE.
+            'create_index' => 1,
+            // SHARE ROW EXCLUSIVE.
+            'create_trigger', 'share_row_exclusive' => 2,
+            'reindex' => 3,
+            // ACCESS EXCLUSIVE: `cascade`, `access_exclusive` and `refresh`.
+            default => 4,
+        };
+    }
+
+    /**
+     * Note that a statement takes the lock of a table on the tables below it too, so that the catalog is asked once
+     * for all tables with the same lock and reach, those a statement names apart from those of an index it names.
+     *
+     * @param  array<string, array{take: string, reach: DescendantReach, byIndex: bool, tables: non-empty-list<string>}>  $below
+     * @param  list<DescendantReach>  $reaches
+     * @param  bool  $byIndex  whether the statement names an index of the table, and not the table
+     */
+    private function goBelow(array &$below, string $table, string $take, array $reaches, bool $byIndex = false): void
+    {
+        foreach ($reaches as $reach) {
+            $key = $take.' on '.$reach->sortKey().($byIndex ? ' by an index' : '');
+            $below[$key] = ['take' => $take, 'reach' => $reach, 'byIndex' => $byIndex, 'tables' => [...$below[$key]['tables'] ?? [], $table]];
         }
     }
 
@@ -387,11 +576,17 @@ final readonly class LockBlockerCheck implements PreflightCheck
     }
 
     /**
-     * The first target this session holds a lock on that the migration's lock there has to wait for.
+     * The target this session holds a lock on that the migration's lock there has to wait for, and of several
+     * the one the migration locks most strongly.
      *
-     * ACCESS EXCLUSIVE waits for every held lock. SHARE ROW EXCLUSIVE waits for every one except a
-     * reader's. A reading that tells no modes apart names one relation and nothing about the mode, so
-     * that lock is taken to be in the way of everything, as it was before the modes were read.
+     * A table the migration writes two ways is a target under each, and a lock on it is reported under both
+     * names, so the finding says what the stronger of the two statements does.
+     *
+     * ACCESS EXCLUSIVE waits for every held lock. SHARE and SHARE ROW EXCLUSIVE wait for every one except
+     * a reader's. SHARE would let another SHARE through as well, which the reading does not tell from
+     * the modes above it, so a second index build on one table counts. A reading that tells no modes
+     * apart names one relation and nothing about the mode, so that lock is taken to be in the way of
+     * everything, as it was before the modes were read.
      *
      * @param  array<string, string>  $targets  relation => the lock taken there, one of {@see self::TAKES}
      */
@@ -400,6 +595,7 @@ final readonly class LockBlockerCheck implements PreflightCheck
         $held = $session->heldModes !== []
             ? $session->heldModes
             : ($session->relation === null ? [] : [$session->relation => null]);
+        $inTheWay = [];
 
         foreach ($held as $relation => $mode) {
             $relation = (string) $relation;
@@ -408,12 +604,26 @@ final readonly class LockBlockerCheck implements PreflightCheck
                 continue;
             }
 
-            if ($targets[$relation] !== 'share_row_exclusive' || $mode !== LockMode::Shared) {
-                return $relation;
+            if ($mode !== LockMode::Shared || ! in_array($targets[$relation], self::LETS_READERS_THROUGH, true)) {
+                $inTheWay[] = $relation;
             }
         }
 
-        return null;
+        return $this->strongest($inTheWay, $targets);
+    }
+
+    /**
+     * The name with the strongest lock of the migration, the first of them where two are as strong.
+     *
+     * @param  list<string>  $names  each a target
+     * @param  array<string, string>  $targets  relation => the lock taken there, one of {@see self::TAKES}
+     */
+    private function strongest(array $names, array $targets): ?string
+    {
+        $strength = array_flip(self::TAKES);
+        usort($names, static fn (string $one, string $other): int => $strength[$targets[$other]] <=> $strength[$targets[$one]]);
+
+        return $names[0] ?? null;
     }
 
     /** Whether anything in the pending set builds or rebuilds an index concurrently. */
@@ -435,16 +645,31 @@ final readonly class LockBlockerCheck implements PreflightCheck
         return false;
     }
 
-    private function blocker(PreflightContext $context, LongRunningSession $session, string $relation, string $take): Finding
+    /**
+     * @param  string|null  $above  what the finding adds where the lock it reports comes from a table above the
+     *                              relation, or null where it does not come from one
+     */
+    private function blocker(PreflightContext $context, LongRunningSession $session, string $relation, string $take, ?string $above): Finding
     {
+        $writesWait = ' The statement will not fail — it will QUEUE, and every write arriving behind it '
+            .'queues too, while reads carry on. Saves stop while nothing reports an error.';
+
         $collision = match ($take) {
+            'create_index' => 'this deploy is about to build an index on that table without CONCURRENTLY, which '
+                .'takes a SHARE lock on it.'.$writesWait,
+            'create_trigger' => 'this deploy is about to create a trigger on that table, which takes a SHARE ROW '
+                .'EXCLUSIVE lock on it.'.$writesWait,
             'share_row_exclusive' => 'this deploy is about to add a foreign key, which takes a SHARE ROW EXCLUSIVE lock on that '
-                .'table. The statement will not fail — it will QUEUE, and every write arriving behind it '
-                .'queues too, while reads carry on. Saves stop while nothing reports an error.',
+                .'table.'.$writesWait,
             'reindex' => 'this deploy is about to rebuild indexes of that table without CONCURRENTLY, which takes a '
                 .'SHARE lock on the table and an ACCESS EXCLUSIVE lock on each index it rebuilds. The statement '
                 .'will not fail — it will QUEUE, and every write arriving behind it queues too, and so does '
                 .'every read that uses one of those indexes. Saves stop while nothing reports an error.',
+            'cascade' => 'this deploy is about to empty that table as well: a TRUNCATE with CASCADE goes on to '
+                .'every table that references an emptied one, and takes an ACCESS EXCLUSIVE lock on each. The '
+                .'statement will not fail — it will QUEUE, and because PostgreSQL grants lock requests in order, '
+                .'every read arriving behind it queues too. The table stops answering while nothing reports '
+                .'an error.',
             'refresh' => 'this deploy is about to refresh that materialized view without CONCURRENTLY, which takes an '
                 .'ACCESS EXCLUSIVE lock on it. The statement will not fail — it will QUEUE, and every read of '
                 .'the view arriving behind it queues too. The view stops answering while nothing reports an '
@@ -460,13 +685,14 @@ final readonly class LockBlockerCheck implements PreflightCheck
             self::ID,
             $relation,
             sprintf(
-                'Session %s has been %s on `%s` for %.1F s, and %s Nothing here says that session is '
+                'Session %s has been %s on `%s` for %.1F s, and %s%s Nothing here says that session is '
                 .'wrong to be running; it says the migration is about to collide with it.',
                 $session->session,
                 $session->state,
                 $relation,
                 $session->runningForMs / 1000,
                 $collision,
+                $above ?? '',
             ),
             Severity::High,
         );

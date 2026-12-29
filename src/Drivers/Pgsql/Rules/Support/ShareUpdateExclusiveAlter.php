@@ -19,9 +19,12 @@ use Pushery\SQLens\Canonical\StatementKind;
  * ones also under `toast.` — take the same lock, measured parameter by parameter on PostgreSQL 18.4.
  * Any other parameter counts as the ACCESS EXCLUSIVE it may take: `user_catalog_table` does.
  *
- * Two facts decide it. The classifier gives these statements the kind `AlterTable`, and every action
- * in the statement is one of the above: one `ADD COLUMN` beside them takes ACCESS EXCLUSIVE for the
- * whole statement.
+ * The planner's settings of a column are of the second kind as well: `ALTER COLUMN … SET STATISTICS`, and
+ * `SET (…)` or `RESET (…)` of `n_distinct`.
+ *
+ * Two facts decide it. The classifier gives these statements the kind `AlterTable`, or `AlterColumn` where
+ * they name a column, and every action in the statement is one of the above: one `ADD COLUMN` beside them
+ * takes ACCESS EXCLUSIVE for the whole statement.
  */
 final class ShareUpdateExclusiveAlter
 {
@@ -32,6 +35,7 @@ final class ShareUpdateExclusiveAlter
         .'|(?:toast\.)?(?:autovacuum_\w+|vacuum_index_cleanup|vacuum_truncate|vacuum_max_eager_freeze_failure_rate|log_autovacuum_min_duration))';
 
     private const string ACTION = '(?:VALIDATE CONSTRAINT '.self::NAME
+        .'|ALTER (?:COLUMN )?'.self::NAME.' (?:SET STATISTICS (?:-\s*)?\w+|(?:SET|RESET) \([^()]*\))'
         .'|SET \(\s*'.self::PARAMETER.'\s*=\s*[^,()]+(?:\s*,\s*'.self::PARAMETER.'\s*=\s*[^,()]+)*\s*\)'
         .'|RESET \(\s*'.self::PARAMETER.'(?:\s*,\s*'.self::PARAMETER.')*\s*\))';
 
@@ -41,6 +45,6 @@ final class ShareUpdateExclusiveAlter
     /** Whether this statement takes nothing stronger than SHARE UPDATE EXCLUSIVE. */
     public static function only(?StatementKind $kind, string $canonical): bool
     {
-        return $kind === StatementKind::AlterTable && preg_match(self::ONLY, $canonical) === 1;
+        return in_array($kind, [StatementKind::AlterTable, StatementKind::AlterColumn], true) && preg_match(self::ONLY, $canonical) === 1;
     }
 }

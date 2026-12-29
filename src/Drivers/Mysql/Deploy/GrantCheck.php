@@ -13,6 +13,7 @@ use Pushery\SQLens\Categories\Category;
 use Pushery\SQLens\Contracts\PreflightCheck;
 use Pushery\SQLens\Deploy\CheckResult;
 use Pushery\SQLens\Deploy\DeployNotice;
+use Pushery\SQLens\Deploy\PendingWork;
 use Pushery\SQLens\Deploy\PreflightContext;
 use Pushery\SQLens\Deploy\PrivilegeClass;
 use Pushery\SQLens\Deploy\PrivilegeRequirement;
@@ -87,6 +88,19 @@ final readonly class GrantCheck implements PreflightCheck
 {
     public const string ID = 'DEPLOY.PREFLIGHT.MISSING_PRIVILEGE';
 
+    /** The right to change a routine and to drop it, which can be held on one routine alone. */
+    private const string ON_A_ROUTINE = 'ALTER ROUTINE';
+
+    /** The rights the finding advises for the whole database, because MySQL knows them for no table. */
+    private const array ON_A_DATABASE = ['CREATE TEMPORARY TABLES', 'CREATE ROUTINE', self::ON_A_ROUTINE, 'EVENT'];
+
+    /** The setting that lets an account without `SUPER` create a trigger or a function while the server writes a binary log. */
+    private const string TRUST = 'log_bin_trust_function_creators';
+
+    /** What a statement the server refuses does to a deploy. */
+    private const string HALFWAY = '`migrate --force` will not fail at the start — it will apply what it can and stop here, '
+        .'leaving the schema half-migrated while the application is already deployed against the other half.';
+
     public function id(): string
     {
         return self::ID;
@@ -138,9 +152,15 @@ final readonly class GrantCheck implements PreflightCheck
             );
         }
 
+        $readings = new StoredObjectReadings($context->session);
+
         try {
             $reading = $this->grantsOfTheName($context, $role);
             $rolesUnseen = $this->rolesUnseenBecause($context, $role);
+            $requirements = $this->onTheTablesOfTheirTriggers($context->pending, $requirements, $readings, $reading['schema']);
+            $routines = $this->routinesOfTheRun($context, $readings, $reading['schema']);
+            $onRoutines = array_filter($routines) === [] ? [] : $readings->routineGrantsOf($role);
+            $code = $this->codeKeptToSuper($context->pending, $readings);
         } catch (Throwable $failure) {
             return CheckResult::undetermined(
                 self::ID,
@@ -177,15 +197,38 @@ final readonly class GrantCheck implements PreflightCheck
             }
 
             // Safe without a second `instanceof`: `isDerived()` asserts it for the analyzer above.
-            $needed = $this->privilegeName($requirement->class);
+            $needed = $this->privilegeName($requirement->class, $requirement->objectType);
+
+            $kinds = $needed === self::ON_A_ROUTINE ? $routines[$requirement->object] ?? null : null;
+
+            // A routine of the run is its own to change and to drop.
+            if ($kinds === []) {
+                continue;
+            }
+
             $scope = $this->objectScope($requirement, $reading['schema']);
+            // The kinds that need the right for sure. Each other one needs it only where such a routine is there.
+            $sure = array_keys(array_filter($kinds ?? []));
 
             $reachedBy = [];
             $missingFor = [];
             $unknownFor = [];
+            $openFor = [];
 
             foreach ($reading['accounts'] as $account => $grants) {
                 $reaches = $this->reaches($grants, $needed, $requirement->objectType, $scope, $reading['folds'], $reading['wildcards'], $reading['restrictions'] === null ? null : $reading['restrictions'][$account] ?? []);
+
+                // A right on the one routine is in none of the views.
+                if ($reaches === false && $needed === self::ON_A_ROUTINE) {
+                    $reaches = $onRoutines === null ? null : $this->reachesTheRoutine($onRoutines[$account] ?? [], array_keys($kinds ?? []), $scope, $reading['folds']);
+
+                    // Where each kind it surely needs is reached, what it lacks is for a routine that may not be there.
+                    if ($reaches === false && $kinds !== null && ($sure === [] || $this->reachesTheRoutine($onRoutines[$account] ?? [], $sure, $scope, $reading['folds']))) {
+                        $openFor[] = $account;
+
+                        continue;
+                    }
+                }
 
                 if ($reaches === null) {
                     $unknownFor[] = $account;
@@ -196,7 +239,21 @@ final readonly class GrantCheck implements PreflightCheck
                 }
             }
 
-            if ($missingFor === [] && $unknownFor === []) {
+            if ($missingFor === [] && $unknownFor === [] && $openFor === []) {
+                continue;
+            }
+
+            // Needed only where a routine of the name is there already, and that could not be told.
+            if ($openFor !== [] || ($kinds !== null && $sure === [])) {
+                $unanswered[] = sprintf(
+                    '%s: whether this routine is there already could not be established, because the reading connection '
+                    .'holds no right of its own that would show it. `IF NOT EXISTS` gives `%s` the right to change and '
+                    .'drop it only where the statement creates it. Read with the account that runs the migrations, or '
+                    .'grant the reading account `SHOW_ROUTINE`.',
+                    $requirement->object,
+                    $role,
+                );
+
                 continue;
             }
 
@@ -218,6 +275,15 @@ final readonly class GrantCheck implements PreflightCheck
                         .'level can be matched to it.',
                         $requirement->object,
                     );
+                } elseif ($onRoutines === null && $needed === self::ON_A_ROUTINE && $reading['restrictions'] !== null) {
+                    $unanswered[] = sprintf(
+                        '%s: whether `%s` holds `%s` on this routine alone could not be established. MySQL keeps such a '
+                        .'grant in `mysql.procs_priv`, which this connection cannot read, and gives one to whoever '
+                        .'creates a routine.',
+                        $requirement->object,
+                        $role,
+                        $needed,
+                    );
                 } else {
                     // The database is known, so what is unsettled is the global grant itself.
                     $unanswered[] = sprintf(
@@ -228,6 +294,19 @@ final readonly class GrantCheck implements PreflightCheck
                         $needed,
                     );
                 }
+
+                continue;
+            }
+
+            // `DROP TRIGGER` names no table, and the server shows none to a connection without the right on it.
+            if ($requirement->objectType === SchemaObjectType::Trigger) {
+                $unanswered[] = sprintf(
+                    '%s: which table this trigger is on could not be established, and `TRIGGER` is a right on that '
+                    .'table. MySQL shows a trigger to a connection that holds `TRIGGER` on its table, and to this one '
+                    .'it shows none of that name. `TRIGGER` on the whole database answers it for `%s` as well.',
+                    $requirement->object,
+                    $role,
+                );
 
                 continue;
             }
@@ -275,6 +354,14 @@ final readonly class GrantCheck implements PreflightCheck
             $findings[$finding->message] = $finding;
         }
 
+        $kept = $code === [] ? null : $this->whatKeepsTheCode($context, $role, $reading['accounts'], $rolesUnseen, $code);
+
+        if ($kept instanceof Finding) {
+            $findings[] = $kept;
+        } elseif ($kept !== null) {
+            $unanswered[] = $kept;
+        }
+
         // A privilege that is missing for certain decides the run, whatever else stayed unanswered:
         // the migration stops at that statement either way, and an undetermined answer can be
         // waived where a missing privilege must not be. What stayed unanswered is reported once
@@ -303,7 +390,252 @@ final readonly class GrantCheck implements PreflightCheck
     }
 
     /**
-     * What this engine calls that class.
+     * The routines the run changes or drops, under the name a requirement carries, each with the kinds it needs a
+     * right for: a function and a procedure can share a name.
+     *
+     * None for a routine the run has created itself. MySQL gives whoever creates one the right to change and to
+     * drop it, and takes that back with the routine, so the right to create it is enough in between. A run that
+     * begins with a `DROP PROCEDURE IF EXISTS` needs the other one: the server wants it for a routine that is not
+     * there as well. A `CREATE … IF NOT EXISTS` creates the routine only where there is none, so one that is there
+     * already is not the run's own.
+     *
+     * A kind stands under `true` where the right is needed for sure, and under `false` where it is needed only if
+     * the routine is there already, which could not be told.
+     *
+     * @return array<string, array<string, bool>>
+     */
+    private function routinesOfTheRun(PreflightContext $context, StoredObjectReadings $readings, ?string $defaultSchema): array
+    {
+        $own = [];
+        $gone = [];
+        $routines = [];
+        $creatorHolds = null;
+
+        foreach ($context->pending->statements as $statement) {
+            $stored = StoredObjectStatement::of($statement);
+
+            if (! $stored instanceof StoredObjectStatement || $stored->type !== SchemaObjectType::Routine) {
+                continue;
+            }
+
+            $kind = $stored->isFunction ? 'FUNCTION' : 'PROCEDURE';
+            // MySQL compares the name of a routine without regard to case.
+            $routine = $kind.' '.strtolower($stored->name);
+
+            if ($stored->creates) {
+                $own[$routine] = ! $stored->unlessThere || ($own[$routine] ?? null) === true || isset($gone[$routine])
+                    ? true
+                    : $this->createdWhereNotThere($context, $readings, $stored->name, $kind, $defaultSchema);
+
+                continue;
+            }
+
+            $routines[$stored->name] ??= [];
+            $created = $own[$routine] ?? null;
+
+            if ($created === null || ! ($creatorHolds ??= $readings->givesARoutineToItsCreator())) {
+                $routines[$stored->name][$kind] = true;
+            } elseif (! $created) {
+                $routines[$stored->name][$kind] ??= false;
+            }
+
+            if ($stored->drops) {
+                unset($own[$routine]);
+                $gone[$routine] = true;
+            }
+        }
+
+        return $routines;
+    }
+
+    /**
+     * What a `CREATE … IF NOT EXISTS` makes of a routine: true where the statement creates it, null where the server
+     * shows one of the name and it creates nothing, and false where it shows none and need not show one.
+     *
+     * A name whose database is not known is taken for one that is there, so that the right is asked about.
+     *
+     * @param  'PROCEDURE'|'FUNCTION'  $kind
+     */
+    private function createdWhereNotThere(PreflightContext $context, StoredObjectReadings $readings, string $name, string $kind, ?string $defaultSchema): ?bool
+    {
+        $identifier = Identifier::parse($name, new MysqlCanonicalization);
+
+        if (! $identifier instanceof Identifier) {
+            return null;
+        }
+
+        $schema = $identifier->schema instanceof IdentifierComponent ? $this->spelled($identifier->schema) : $defaultSchema;
+
+        if ($schema === null || $readings->showsRoutine($schema, $this->spelled($identifier->name), $kind)) {
+            return null;
+        }
+
+        return $this->seesRoutines($context, $readings, $schema);
+    }
+
+    /**
+     * Whether the reading connection is shown every routine of a database. MySQL shows one to an account that holds
+     * `SHOW_ROUTINE` or `SELECT` on the server, or `CREATE ROUTINE`, `ALTER ROUTINE` or `EXECUTE` on the server or on
+     * the database. Only the grants an account holds itself are read, so a right a role gives counts as none.
+     */
+    private function seesRoutines(PreflightContext $context, StoredObjectReadings $readings, string $schema): bool
+    {
+        $account = $readings->readingAccount();
+
+        if ($account === null) {
+            return false;
+        }
+
+        $reading = $this->grantsOfTheName($context, $account['user']);
+        $grantee = "'".$account['user']."'@'".$account['host']."'";
+        $grants = $reading['accounts'][$grantee] ?? [];
+        $restrictions = $reading['restrictions'] === null ? null : $reading['restrictions'][$grantee] ?? [];
+        $scope = ['schema' => $schema, 'name' => ''];
+
+        // `SHOW_ROUTINE` is a right on the server alone, which no partial revoke takes back. `SELECT` counts there only.
+        $onTheServer = static fn (string $right): bool => array_any(
+            $grants,
+            static fn (array $grant): bool => $grant['schema'] === null && $grant['privilege'] === $right,
+        );
+
+        if ($onTheServer('SHOW_ROUTINE') || ($onTheServer('SELECT') && $this->takenBack($restrictions, 'SELECT', $scope, $reading['folds']) === false)) {
+            return true;
+        }
+
+        return array_any(
+            ['CREATE ROUTINE', self::ON_A_ROUTINE, 'EXECUTE'],
+            fn (string $right): bool => $this->reaches($grants, $right, SchemaObjectType::Routine, $scope, $reading['folds'], $reading['wildcards'], $restrictions) === true,
+        );
+    }
+
+    /**
+     * The requirements with each dropped trigger put on the table it is on, where that one is known.
+     *
+     * The server says it, or the run does: a trigger the server does not show is taken for one on the table the run
+     * creates a trigger of the same name on.
+     *
+     * @param  list<PrivilegeRequirement>  $requirements
+     * @return list<PrivilegeRequirement>
+     */
+    private function onTheTablesOfTheirTriggers(PendingWork $pending, array $requirements, StoredObjectReadings $readings, ?string $defaultSchema): array
+    {
+        $tables = [];
+
+        foreach ($pending->statements as $statement) {
+            $stored = StoredObjectStatement::of($statement);
+
+            if ($stored instanceof StoredObjectStatement && $stored->table !== null) {
+                $tables[$stored->name] = $stored->table;
+            }
+        }
+
+        $put = [];
+
+        foreach ($requirements as $requirement) {
+            if (! $requirement->isDerived() || $requirement->objectType !== SchemaObjectType::Trigger) {
+                $put[] = $requirement;
+
+                continue;
+            }
+
+            $scope = $this->objectScope($requirement, $defaultSchema);
+            $table = $scope === null || $scope['schema'] === null ? null : $readings->tableOfTrigger($scope['schema'], $scope['name']);
+            $name = $table === null
+                ? $tables[$requirement->object] ?? null
+                // Under the name a statement gives it, which has a database only where the one of the trigger has.
+                : $this->canonical($scope['schema'] === $defaultSchema ? '' : (string) $scope['schema'], $table);
+
+            $put[] = $name === null ? $requirement : PrivilegeRequirement::of($name, SchemaObjectType::Table, PrivilegeClass::Trigger);
+        }
+
+        return $put;
+    }
+
+    /**
+     * The triggers and functions the run creates, by name, where the server takes them from an account with `SUPER`
+     * alone. None where it trusts whoever holds the right to create one.
+     *
+     * @return list<string>
+     */
+    private function codeKeptToSuper(PendingWork $pending, StoredObjectReadings $readings): array
+    {
+        $code = [];
+
+        foreach ($pending->statements as $statement) {
+            $stored = StoredObjectStatement::of($statement);
+
+            if ($stored instanceof StoredObjectStatement && $stored->isRepeatedByTheLog()) {
+                $code[] = $stored->name;
+            }
+        }
+
+        return $code === [] || ! $readings->keepsLoggedCodeToSuper() ? [] : array_values(array_unique($code));
+    }
+
+    /**
+     * What stands in the way of that code: a finding where no account of the name holds `SUPER`, a sentence where
+     * that cannot be said, and null where each of them does.
+     *
+     * @param  array<string, list<array{privilege: string, schema: string|null, table: string|null}>>  $accounts
+     * @param  non-empty-list<string>  $code
+     */
+    private function whatKeepsTheCode(PreflightContext $context, string $role, array $accounts, ?string $rolesUnseen, array $code): Finding|string|null
+    {
+        $without = array_keys(array_filter($accounts, static fn (array $grants): bool => ! array_any(
+            $grants,
+            static fn (array $grant): bool => $grant['privilege'] === 'SUPER' && $grant['schema'] === null,
+        )));
+
+        if ($without === []) {
+            return null;
+        }
+
+        $names = implode('`, `', $code);
+
+        if (count($without) < count($accounts)) {
+            return sprintf(
+                '%s: `%s` is %d accounts, and %s holds no `SUPER`, which this server asks for a trigger and a function. '
+                .'Which one `migrate` connects as depends on the host it connects from, which this check cannot see.',
+                implode(', ', $code),
+                $role,
+                count($accounts),
+                implode(', ', $without),
+            );
+        }
+
+        if ($rolesUnseen !== null) {
+            return sprintf(
+                '%s: this server asks for `SUPER` to create a trigger or a function, `%s` does not hold it directly, and '
+                .'whether it is reached through a ROLE could not be established — %s.',
+                implode(', ', $code),
+                $role,
+                $rolesUnseen,
+            );
+        }
+
+        return $this->stopping(
+            $context,
+            self::TRUST,
+            SchemaObjectType::Setting,
+            sprintf(
+                'The migrations create `%s`, and this server takes a trigger or a function from an account with `SUPER` '
+                .'alone: it writes a binary log, and `%s` is off. The migration user `%s` holds none, and holds no roles '
+                .'that could carry one, so the statement ends with error 1419, whatever else the user may do. %s '
+                .'`SET PERSIST %s = 1;`',
+                $names,
+                self::TRUST,
+                $role,
+                self::HALFWAY,
+                self::TRUST,
+            ),
+        );
+    }
+
+    /**
+     * What this engine calls that class, for an object of this type.
+     *
+     * A view, a routine and an event are created with a right of their own name, and the last two have one for every
+     * change as well.
      *
      * A `match` over the enum rather than a lookup table, and the difference is the whole reason it
      * is a method: `match` is EXHAUSTIVE, so a class added to the enum without a MySQL name here is
@@ -311,10 +643,18 @@ final readonly class GrantCheck implements PreflightCheck
      * analyzer -- a branch nothing could enter, which would have silently skipped exactly the
      * requirement a new class was added to express.
      */
-    private function privilegeName(PrivilegeClass $class): string
+    private function privilegeName(PrivilegeClass $class, SchemaObjectType $type): string
     {
+        if ($type === SchemaObjectType::Event || $type === SchemaObjectType::Trigger) {
+            return $type === SchemaObjectType::Event ? 'EVENT' : 'TRIGGER';
+        }
+
+        if ($type === SchemaObjectType::Routine) {
+            return $class === PrivilegeClass::Create ? 'CREATE ROUTINE' : self::ON_A_ROUTINE;
+        }
+
         return match ($class) {
-            PrivilegeClass::Create => 'CREATE',
+            PrivilegeClass::Create => $type === SchemaObjectType::View ? 'CREATE VIEW' : 'CREATE',
             // No owner concept on MySQL: `ALTER` is grantable like any other privilege, so the class
             // that exists because PostgreSQL cannot grant it maps onto the ordinary grant here.
             PrivilegeClass::Alter, PrivilegeClass::Ownership => 'ALTER',
@@ -322,11 +662,13 @@ final readonly class GrantCheck implements PreflightCheck
             PrivilegeClass::Drop, PrivilegeClass::Truncate => 'DROP',
             PrivilegeClass::References => 'REFERENCES',
             PrivilegeClass::Select => 'SELECT',
-            PrivilegeClass::Insert, PrivilegeClass::Write => 'INSERT',
+            // MySQL has no right of its own to keep a table in shape: `OPTIMIZE TABLE` takes `INSERT` on it.
+            PrivilegeClass::Insert, PrivilegeClass::Write, PrivilegeClass::Maintain => 'INSERT',
             PrivilegeClass::Update => 'UPDATE',
             PrivilegeClass::Delete => 'DELETE',
             PrivilegeClass::Index => 'INDEX',
             PrivilegeClass::Trigger => 'TRIGGER',
+            PrivilegeClass::Temporary => 'CREATE TEMPORARY TABLES',
         };
     }
 
@@ -473,6 +815,11 @@ final readonly class GrantCheck implements PreflightCheck
      */
     private function objectScope(PrivilegeRequirement $requirement, ?string $defaultSchema): ?array
     {
+        // A statement about the database of the run does not name it.
+        if ($requirement->object === PrivilegeRequirement::DATABASE) {
+            return ['schema' => $defaultSchema, 'name' => $defaultSchema ?? ''];
+        }
+
         $identifier = Identifier::parse($requirement->object, new MysqlCanonicalization);
 
         if (! $identifier instanceof Identifier) {
@@ -488,6 +835,38 @@ final readonly class GrantCheck implements PreflightCheck
             'schema' => $identifier->schema instanceof IdentifierComponent ? $this->spelled($identifier->schema) : $defaultSchema,
             'name' => $this->spelled($identifier->name),
         ];
+    }
+
+    /** The name of an object the server gave, as a statement carries it. */
+    private function canonical(string ...$parts): string
+    {
+        $name = QuotedIdentifier::of('`', ...$parts);
+        $identifier = Identifier::parse($name, new MysqlCanonicalization);
+
+        return $identifier instanceof Identifier ? $identifier->canonical() : $name;
+    }
+
+    /**
+     * Whether the grants on single routines hold the right to change and drop the ones of this name, one of each kind.
+     *
+     * MySQL compares the name of a routine without regard to case on every server, and the one of its database as it
+     * compares the names of tables.
+     *
+     * @param  list<array{privilege: string, kind: string, schema: string, routine: string}>  $grants
+     * @param  list<string>  $kinds
+     * @param  array{schema: string|null, name: string}|null  $scope
+     */
+    private function reachesTheRoutine(array $grants, array $kinds, ?array $scope, bool $folds): bool
+    {
+        $schema = $scope['schema'] ?? null;
+
+        return $scope !== null && $schema !== null && $kinds !== [] && array_all($kinds, static fn (string $kind): bool => array_any(
+            $grants,
+            static fn (array $grant): bool => $grant['privilege'] === self::ON_A_ROUTINE
+                && $grant['kind'] === $kind
+                && strcasecmp($grant['routine'], $scope['name']) === 0
+                && ($folds ? strcasecmp($grant['schema'], $schema) === 0 : $grant['schema'] === $schema),
+        ));
     }
 
     /** A component as the server spells it: the canonical form without its backticks. */
@@ -508,7 +887,7 @@ final readonly class GrantCheck implements PreflightCheck
      * only a privilege every matching entry holds counts. A table-level grant reaches its own table.
      * An index or any other object below a table is reached through a table the same statement names,
      * which is required on its own, so a table-level grant anywhere in its database counts. A database
-     * is reached by no table-level grant at all.
+     * is reached by no table-level grant at all, and neither is a trigger whose table is not known.
      *
      * A partial revoke takes a global grant back on the databases it names, and those are left to the
      * grants below the global level, as MySQL leaves them.
@@ -555,7 +934,7 @@ final readonly class GrantCheck implements PreflightCheck
             return true;
         }
 
-        if (in_array($type, [SchemaObjectType::Schema, SchemaObjectType::Database], true)) {
+        if (in_array($type, [SchemaObjectType::Schema, SchemaObjectType::Database, SchemaObjectType::Trigger], true)) {
             return false;
         }
 
@@ -681,40 +1060,45 @@ final readonly class GrantCheck implements PreflightCheck
      *
      * A database is granted on as `` `name`.* ``. Written as `ON archive`, the suggestion would name a
      * TABLE called `archive` in the default database of whoever runs it: a privilege on an object
-     * nobody meant, and the deploy would fail exactly as before.
+     * nobody meant, and the deploy would fail exactly as before. The rights to create a routine, an event or a
+     * temporary table are given for a whole database alone, and one on a routine only once that is there.
      *
-     * On a table that does not exist yet MySQL accepts a grant only with `CREATE` among its privileges, so
-     * the suggestion names it for a table the migrations create, a right they need on it anyway.
+     * On a table or a view that does not exist yet MySQL accepts a grant only with `CREATE` among its privileges, so
+     * the suggestion names it for one the migrations create.
      *
      * @param  array{schema: string|null, name: string}|null  $objectScope
      */
     private function finding(PreflightContext $context, string $role, PrivilegeRequirement $requirement, string $needed, ?array $objectScope, bool $created): Finding
     {
+        $onTheDatabase = in_array($requirement->objectType, [SchemaObjectType::Schema, SchemaObjectType::Database], true) || in_array($needed, self::ON_A_DATABASE, true);
         $scope = $requirement->class === PrivilegeClass::Write ? 'INSERT, UPDATE' : $needed;
-        $scope = $created && $requirement->class !== PrivilegeClass::Create ? 'CREATE, '.$scope : $scope;
-        $target = $objectScope !== null && in_array($requirement->objectType, [SchemaObjectType::Schema, SchemaObjectType::Database], true)
-            ? '`'.str_replace('`', '``', $objectScope['name']).'`.*'
-            : $requirement->object;
+        $scope = $created && ! $onTheDatabase && $needed !== 'CREATE' ? 'CREATE, '.$scope : $scope;
+        $object = $requirement->object === PrivilegeRequirement::DATABASE ? $objectScope['name'] ?? $requirement->object : $requirement->object;
 
+        return $this->stopping($context, $object, $requirement->objectType, sprintf(
+            'The migration user `%s` holds no `%s` reaching `%s`, and holds no roles that could '
+            .'carry one. %s `GRANT %s ON %s TO %s@\'…\';`',
+            $role,
+            $needed,
+            $object,
+            self::HALFWAY,
+            $scope,
+            $onTheDatabase && isset($objectScope['schema']) ? QuotedIdentifier::of('`', $objectScope['schema']).'.*' : $object,
+            // The user as an identifier rather than a string literal: a `'` in the name would end
+            // the literal, and a backslash in it reads differently under `NO_BACKSLASH_ESCAPES`.
+            // A backtick-quoted part reads the same under every `sql_mode`.
+            QuotedIdentifier::of('`', $role),
+        ));
+    }
+
+    /** The finding on something that stops the migrations on their way, wherever it is. */
+    private function stopping(PreflightContext $context, string $object, SchemaObjectType $type, string $message): Finding
+    {
         return Finding::fail(
             ruleId: self::ID,
             messagePrefix: DeployNotice::MESSAGE_PREFIX,
-            message: sprintf(
-                'The migration user `%s` holds no `%s` reaching `%s`, and holds no roles that could '
-                .'carry one. `migrate --force` will not fail at the start — it will apply what it '
-                .'can and stop here, leaving the schema half-migrated while the application is '
-                .'already deployed against the other half. `GRANT %s ON %s TO %s@\'…\';`',
-                $role,
-                $needed,
-                $requirement->object,
-                $scope,
-                $target,
-                // The user as an identifier rather than a string literal: a `'` in the name would end
-                // the literal, and a backslash in it reads differently under `NO_BACKSLASH_ESCAPES`.
-                // A backtick-quoted part reads the same under every `sql_mode`.
-                QuotedIdentifier::of('`', $role),
-            ),
-            location: Location::inCatalog($context->driver, $context->connection, $requirement->object, $requirement->objectType),
+            message: $message,
+            location: Location::inCatalog($context->driver, $context->connection, $object, $type),
             category: Category::Safety,
             level: Level::Capturable,
             stability: StabilityTier::Stable,

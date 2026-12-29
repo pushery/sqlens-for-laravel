@@ -34,11 +34,14 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * - `INSERT`, `UPDATE` and `DELETE` need the right of that name, and `SELECT` beside it where the statement
  *   reads the table as well: to find the rows or to compute a value from a column. `REPLACE` needs `INSERT`
  *   and `DELETE`, and `ON DUPLICATE KEY UPDATE` needs `UPDATE` beside the `INSERT`.
+ *
+ * {@see MysqlObjectPrivileges} knows the statements about a view, a trigger, a routine, an event and a database, and
+ * the ones that maintain a table or create one for the session alone.
  */
 final readonly class MysqlFurtherPrivileges implements FurtherPrivileges
 {
     /** A name, quoted or bare, with the database in front of it where the statement gives one. */
-    private const string NAME = '(?:`(?:[^`]|``)*`|[^\s.`(),;]+)(?:\s*\.\s*(?:`(?:[^`]|``)*`|[^\s.`(),;]+))*';
+    public const string NAME = '(?:`(?:[^`]|``)*`|[^\s.`(),;]+)(?:\s*\.\s*(?:`(?:[^`]|``)*`|[^\s.`(),;]+))*';
 
     /** Another name for the table within the statement. */
     private const string ALIAS = '(?:(?:AS\s+)?'.self::NAME.')?';
@@ -67,7 +70,7 @@ final readonly class MysqlFurtherPrivileges implements FurtherPrivileges
         if (preg_match('/^RENAME\s+TABLES?\s+(.+)$/isD', $sql, $renames) === 1) {
             preg_match_all('/('.self::NAME.')\s+TO\s+('.self::NAME.')/i', $renames[1], $pairs, PREG_SET_ORDER);
 
-            return array_merge(...array_map(fn (array $pair): array => $this->ofRename($pair[1], $pair[2]), $pairs));
+            return array_merge(...array_map(fn (array $pair): array => $this->ofRename($pair[1], $pair[2], false), $pairs));
         }
 
         if (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?('.self::NAME.')(.*)$/isD', $sql, $create) === 1) {
@@ -81,7 +84,7 @@ final readonly class MysqlFurtherPrivileges implements FurtherPrivileges
 
         foreach ($actions as $action) {
             if (preg_match('/^RENAME\b(?!\s+(?:COLUMN|INDEX|KEY)\b)\s*(?:(?:TO|AS)\s+|=\s*)?+('.self::NAME.')$/iD', $action, $new) === 1) {
-                return $this->ofRename($table, $new[1]);
+                return $this->ofRename($table, $new[1], true);
             }
 
             if (preg_match('/^DROP\s+PARTITION\b/i', $action) === 1) {
@@ -111,7 +114,9 @@ final readonly class MysqlFurtherPrivileges implements FurtherPrivileges
             }
         }
 
-        return $this->ofRows(rtrim($sql, '; '));
+        $sql = rtrim($sql, '; ');
+
+        return $this->ofRows($sql) ?? new MysqlObjectPrivileges($this->canonicalization)->requirementsOf($sql);
     }
 
     /**
@@ -162,9 +167,9 @@ final readonly class MysqlFurtherPrivileges implements FurtherPrivileges
      * @param  list<PrivilegeClass>  $classes
      * @return list<PrivilegeRequirement>
      */
-    private function each(string $table, array $classes): array
+    private function each(string $table, array $classes, ?string $renamedTo = null): array
     {
-        return array_map(fn (PrivilegeClass $class): PrivilegeRequirement => $this->on($table, $class), $classes);
+        return array_map(fn (PrivilegeClass $class): PrivilegeRequirement => $this->on($table, $class, $renamedTo), $classes);
     }
 
     /** The statement without its comments and the contents of its literals, so that no word inside one is read. */
@@ -204,11 +209,14 @@ final readonly class MysqlFurtherPrivileges implements FurtherPrivileges
         return $this->each($table, [PrivilegeClass::Ownership, PrivilegeClass::Insert, PrivilegeClass::Create, PrivilegeClass::Drop]);
     }
 
-    /** @return list<PrivilegeRequirement> */
-    private function ofRename(string $old, string $new): array
+    /**
+     * @param  bool  $byAlterTable  whether an `ALTER TABLE` renames it, the one statement that renames a temporary table
+     * @return list<PrivilegeRequirement>
+     */
+    private function ofRename(string $old, string $new, bool $byAlterTable): array
     {
         return [
-            ...$this->each($old, [PrivilegeClass::Ownership, PrivilegeClass::Drop]),
+            ...$this->each($old, [PrivilegeClass::Ownership, PrivilegeClass::Drop], $byAlterTable ? $this->canonical($new) : null),
             ...$this->each($new, [PrivilegeClass::Create, PrivilegeClass::Insert]),
         ];
     }
@@ -226,10 +234,16 @@ final readonly class MysqlFurtherPrivileges implements FurtherPrivileges
     }
 
     /** The right on a table, whose name is asked about as a target of a statement carries it. */
-    private function on(string $table, PrivilegeClass $class): PrivilegeRequirement
+    private function on(string $table, PrivilegeClass $class, ?string $renamedTo = null): PrivilegeRequirement
     {
-        $identifier = Identifier::parse($table, $this->canonicalization);
+        return PrivilegeRequirement::of($this->canonical($table), SchemaObjectType::Table, $class, $renamedTo);
+    }
 
-        return PrivilegeRequirement::of($identifier instanceof Identifier ? $identifier->canonical() : $table, SchemaObjectType::Table, $class);
+    /** The name as a target of a statement carries it. */
+    private function canonical(string $name): string
+    {
+        $identifier = Identifier::parse($name, $this->canonicalization);
+
+        return $identifier instanceof Identifier ? $identifier->canonical() : $name;
     }
 }

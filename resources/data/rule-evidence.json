@@ -76,6 +76,12 @@
                 "url": "https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html",
                 "applies_to": "MySQL 8.4",
                 "note": "The manual lists the statements that cause an implicit commit, TRUNCATE TABLE among them: any transaction open at the time is committed before the statement runs. It is why a migration cannot be treated as atomic on MySQL, and why down() is the only path back from a truncate here."
+            },
+            {
+                "type": "doc",
+                "url": "https://dev.mysql.com/doc/refman/8.4/en/alter-table-partition-operations.html",
+                "applies_to": "MySQL 8.4",
+                "note": "The page on the partition commands says what each of them does to the rows. A dropped partition takes its rows with it, unless the drop names ALGORITHM=COPY: then a row moves into another partition that accepts it, and is deleted where none does. TRUNCATE PARTITION empties the partitions it names and leaves the definition of the table alone."
             }
         ],
         "MY.L2.COPY_ALTER_CHARSET": [
@@ -2171,6 +2177,12 @@
             },
             {
                 "type": "doc",
+                "url": "https://www.postgresql.org/docs/18/ddl-priv.html",
+                "applies_to": "PostgreSQL 18",
+                "note": "The privileges chapter says that an empty access privileges column stands for default privileges, which hold every privilege for the owner, and that the first GRANT writes those defaults out before it changes them. So a schema nobody was granted anything on is still one its owner may create in."
+            },
+            {
+                "type": "doc",
                 "url": "https://www.postgresql.org/support/security/CVE-2018-1058/",
                 "applies_to": "PostgreSQL 18 (the advisory predates it; the mechanism is unchanged)",
                 "note": "The project's own advisory on an uncontrolled search_path element. It is cited here for the half the sibling rule does not cover: the hazard is not the absence of a path but the presence of a WRITABLE schema in whatever path resolves, which a pinned path can carry just as well as an inherited one."
@@ -2201,7 +2213,13 @@
                 "type": "doc",
                 "url": "https://www.postgresql.org/docs/18/ddl-priv.html",
                 "applies_to": "PostgreSQL 18",
-                "note": "The privileges chapter documents CREATE on a schema and on a database as what allows new objects to be made there. Reading that privilege is what this rule does — it establishes that one consequence of an injection is available, not that an injection exists."
+                "note": "The privileges chapter documents CREATE on a schema and on a database as what allows new objects to be made there. Reading that privilege is what this rule does — it establishes that one consequence of an injection is available, not that an injection exists. It also says that an owner is always treated as holding all grant options, so a revoke does not hold for one."
+            },
+            {
+                "type": "doc",
+                "url": "https://www.postgresql.org/docs/18/predefined-roles.html",
+                "applies_to": "PostgreSQL 18",
+                "note": "The chapter on predefined roles describes pg_database_owner: the owner of the current database is its single member without a grant, and the public schema starts out as its property. So a runtime role that owns the database holds CREATE on public, and neither a grant nor a membership names it."
             },
             {
                 "type": "doc",

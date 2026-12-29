@@ -29,8 +29,9 @@ use Pushery\SQLens\Canonical\StringLiteralMask;
  *
  * ## What is shared here, and what deliberately is not
  *
- * What a bulk write is — an `UPDATE`/`DELETE` carrying a predicate, or an `INSERT … SELECT` — is the
- * same question on both engines, and it is answered once, here. Whether the statement is BOUNDED is
+ * What a bulk write is — an `UPDATE`/`DELETE` carrying a predicate, or a write that takes its rows from
+ * a query, such as an `INSERT … SELECT` — is the same question on both engines, and it is answered
+ * once, here. Whether the statement is BOUNDED is
  * not: MySQL writes `LIMIT` and PostgreSQL cannot, so that half arrives as a
  * {@see BulkWriteBounds} the driver supplies. A single reader looking for both signals on both
  * engines would accept, on each, a bound its own server has no way to express.
@@ -39,7 +40,8 @@ final readonly class BulkWrite
 {
     private function __construct(
         /**
-         * Whether the rows come from a SELECT — an `INSERT … SELECT`, Laravel's `insertUsing()`.
+         * Whether the rows come from a SELECT — an `INSERT … SELECT`, Laravel's `insertUsing()`, or on
+         * MySQL an `INSERT IGNORE … SELECT` and a `REPLACE … SELECT`.
          *
          * Kept apart from an `UPDATE`/`DELETE` because the advice differs: there is no `LIMIT` to
          * add to the write, the bound has to go on the SELECT that feeds it.
@@ -57,13 +59,13 @@ final readonly class BulkWrite
      * `GEN.L1.DML_WITHOUT_WHERE` owns at level 1. Returning it here too would put two findings on
      * one statement, and a report that says the same thing twice teaches its reader to skim.
      *
-     * A plain `INSERT … VALUES` is not one either — it writes exactly the rows written out in it.
+     * An `INSERT … VALUES` is not one either — it writes exactly the rows written out in it.
      */
     public static function parse(string $canonical, BulkWriteBounds $bounds): ?self
     {
         $masked = StringLiteralMask::forDriver($bounds->canonicalization())->apply($canonical);
 
-        if (preg_match('/^INSERT INTO \S+.*\bSELECT\b/', $masked) === 1) {
+        if (preg_match('/^(?:INSERT|REPLACE) .*\bSELECT\b/', $masked) === 1) {
             return new self(true, $bounds->bounds($masked, true));
         }
 

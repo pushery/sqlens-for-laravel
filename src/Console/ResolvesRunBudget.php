@@ -37,6 +37,8 @@ use Illuminate\Contracts\Config\Repository;
  */
 trait ResolvesRunBudget
 {
+    use ReadsNumberOptions;
+
     /**
      * The run's budget in milliseconds, or false when the flag was given and is not one.
      *
@@ -46,9 +48,9 @@ trait ResolvesRunBudget
      */
     private function validatedBudgetMs(): int|false|null
     {
-        $budget = $this->option('budget');
+        $budget = $this->numberOption($this->option('budget'));
 
-        if (! is_string($budget) || $budget === '') {
+        if ($budget === null) {
             return null;
         }
 

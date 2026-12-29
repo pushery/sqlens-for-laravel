@@ -46,7 +46,10 @@ final readonly class SubstitutionFailure
         );
     }
 
-    /** A binding whose placeholder the server does not read, although it reads a later one. */
+    /**
+     * A binding whose placeholder the server does not read, although it reads a later one. PDO sends the
+     * values beside the statement there, as Laravel sets it up, and the server cannot tell the type of this one.
+     */
     public static function bindingNeverRead(int $position): self
     {
         return new self(

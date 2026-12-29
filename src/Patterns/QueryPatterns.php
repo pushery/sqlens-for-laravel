@@ -174,9 +174,10 @@ final readonly class QueryPatterns
                 continue;
             }
 
-            if ($dollarQuotes && $char === '$' && preg_match('/\G\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/', $sql, $tag, 0, $i) === 1) {
-                $close = strpos($sql, $tag[0], $i + strlen($tag[0]));
-                $i = $close === false ? $length : $close + strlen($tag[0]);
+            $tag = $dollarQuotes ? QuotedSpan::openingDollarTagAt($sql, $i) : null;
+
+            if ($tag !== null) {
+                $i = QuotedSpan::endOfDollarQuoted($sql, $i, $tag) ?? $length;
                 $this->literal($tokens, $spaced);
 
                 continue;

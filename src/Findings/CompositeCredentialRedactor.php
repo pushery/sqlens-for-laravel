@@ -34,15 +34,17 @@ use Throwable;
  *
  * Wherever this package quotes words it did not write: the capture rules, the catalog readings, the
  * key counters a catalog reader could not read, the security run's notices, the error output of a
- * tool, and the audit's notice for an instance it cannot reach. Constructed without arguments it
- * reads the application's configured connections, so a site applies both halves without asking the
- * container for anything.
+ * tool, the audit's notice for an instance it cannot reach, and the invalid-index check after a
+ * deploy, whose held findings carry the server's words in their messages. Constructed without
+ * arguments it reads the application's configured connections, so a site applies both halves without
+ * asking the container for anything.
  *
  * Two kinds of site keep the shape half alone. A deploy check quotes an error into its reason, and
- * the preflight takes the configured values out of every reason when it returns its report, the
- * check's own prose included. And a configured URL shown through {@see CredentialRedactor::url()}
- * keeps its host, because a reader needs to know which address was meant. The `agent` reporter
- * applies the value half to the whole of its report.
+ * the configured values are taken out of every reason of the report, the check's own prose included:
+ * the preflight does it when it returns its report, and `sqlens:postdeploy` when it receives the
+ * report after a deploy. And a configured URL shown through {@see CredentialRedactor::url()} keeps
+ * its host, because a reader needs to know which address was meant. The `agent` reporter applies the
+ * value half to the whole of its report.
  */
 final readonly class CompositeCredentialRedactor
 {

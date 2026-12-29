@@ -998,8 +998,15 @@ final readonly class PgsqlCatalogReader implements CatalogReader, ReadsKeyCounte
                 -- Without pg_read_all_stats the view still lists another role's build, with its
                 -- relation hidden: measured on PostgreSQL 18, such a row carries a NULL relid and
                 -- still names its database.
-                SELECT p.relid
+                --
+                -- A build on a TOAST table counts for the table it belongs to: REINDEX TABLE
+                -- CONCURRENTLY rebuilds the indexes of both in one run, and the view names one of
+                -- the two tables at a time. A hidden relation joins nothing and stays NULL. The
+                -- indexes below need no such step, because SYSTEM_SCHEMAS keeps pg_toast, and every
+                -- index of a TOAST table with it, out of the reading.
+                SELECT COALESCE(owning.oid, p.relid) AS relid
                   FROM pg_catalog.pg_stat_progress_create_index p
+                  LEFT JOIN pg_catalog.pg_class owning ON owning.reltoastrelid = p.relid
                  WHERE p.datid = (SELECT d.oid FROM pg_catalog.pg_database d
                                    WHERE d.datname = pg_catalog.current_database())
             )

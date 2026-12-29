@@ -103,12 +103,12 @@ final readonly class CheckResult
      * the shape redaction stays at the sites that compose a `Throwable`, where the text is a driver's
      * and nothing else.
      *
-     * Every detail does pass through {@see redactedWith()} later, which the preflight applies to the
-     * whole report and which takes this application's configured values out of the text, the
-     * `username` of the migration connection among them. A check therefore names the configuration a
-     * reader has to look at rather than the configured value: `GrantCheck` says that the role the
-     * migration connection's `username` names does not exist, because the role itself would arrive
-     * as `<redacted>`.
+     * Every detail does pass through {@see redactedWith()} later, which the preflight and
+     * `sqlens:postdeploy` apply to the whole report and which takes this application's configured
+     * values out of the text, the `username` of the migration connection among them. A check
+     * therefore names the configuration a reader has to look at rather than the configured value:
+     * `GrantCheck` says that the role the migration connection's `username` names does not exist,
+     * because the role itself would arrive as `<redacted>`.
      *
      * @param  list<Finding>  $findings
      */

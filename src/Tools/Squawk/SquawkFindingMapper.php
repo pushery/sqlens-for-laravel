@@ -47,6 +47,12 @@ final readonly class SquawkFindingMapper
     public const string MESSAGE_PREFIX = 'sqlens.tools.squawk';
 
     /**
+     * The page of this package that describes the tool, for a finding about the tool itself: that it
+     * contributed nothing, or that it reported a rule this build does not know.
+     */
+    public const string DOCUMENTATION_PAGE = 'squawk-parity';
+
+    /**
      * Everything from a tool ships as PREVIEW, not stable.
      *
      * The tool's rule set moves on its own schedule, and its wording changes with it. Calling
@@ -133,7 +139,7 @@ final readonly class SquawkFindingMapper
             Category::Safety,
             Level::Capturable,
             self::STABILITY,
-            DocumentationSite::page('tools/squawk'),
+            DocumentationSite::page(self::DOCUMENTATION_PAGE),
             $context,
         );
     }
@@ -164,7 +170,7 @@ final readonly class SquawkFindingMapper
             Category::Safety,
             Level::Capturable,
             self::STABILITY,
-            DocumentationSite::page('tools/squawk'),
+            DocumentationSite::page(self::DOCUMENTATION_PAGE),
             $context,
         );
     }

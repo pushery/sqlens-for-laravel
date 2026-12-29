@@ -58,8 +58,9 @@ final readonly class BindingSubstitutor
 
         // Without bindings, every `?` is SQL. Bindings beside no `?` at all are named ones
         // (`:id`), or the text carries its values already, and neither is substituted here.
-        // Bindings whose every `?` stands in a comment or a literal look the same from here,
-        // and their statement goes on as it was written.
+        // Bindings whose every `?` is text to PDO and to the server alike look the same from
+        // here, and their statement goes on as it was written. Where only one of the two finds
+        // a `?`, the counts below do not line up.
         $fill = $numbers !== [] && $bindings !== [];
 
         if ($fill) {

@@ -11,11 +11,20 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Filesystem\Filesystem;
 use LogicException;
+use Pushery\SQLens\Canonical\CanonicalizationPipeline;
+use Pushery\SQLens\Canonical\CanonicalStatement;
+use Pushery\SQLens\Canonical\CommentFreeStatement;
 use Pushery\SQLens\Canonical\Extensions\CanonicalExtensionRegistry;
+use Pushery\SQLens\Canonical\RawStatement;
+use Pushery\SQLens\Canonical\Stages\StatementSplitter;
+use Pushery\SQLens\Canonical\StatementKind;
+use Pushery\SQLens\Canonical\StatementOrigin;
+use Pushery\SQLens\Canonical\StatementPart;
 use Pushery\SQLens\Capture\CaptureConnectionResolver;
 use Pushery\SQLens\Capture\CapturedStatement;
 use Pushery\SQLens\Capture\CaptureFindingCatalog;
 use Pushery\SQLens\Capture\CaptureFindingCollector;
+use Pushery\SQLens\Capture\CaptureResult;
 use Pushery\SQLens\Capture\CaptureRun;
 use Pushery\SQLens\Capture\CaptureSection;
 use Pushery\SQLens\Capture\MigrationPaths;
@@ -42,6 +51,7 @@ use Pushery\SQLens\Console\ExitCodeResolver;
 use Pushery\SQLens\Contracts\AcceptsRunClock;
 use Pushery\SQLens\Contracts\Captor;
 use Pushery\SQLens\Contracts\Driver;
+use Pushery\SQLens\Contracts\DriverCanonicalization;
 use Pushery\SQLens\Contracts\Rule;
 use Pushery\SQLens\Contracts\StatisticsDependent;
 use Pushery\SQLens\Deploy\DebtContext;
@@ -96,6 +106,7 @@ use Pushery\SQLens\Rules\VersionRuleGate;
 use Pushery\SQLens\ServerVersion;
 use Pushery\SQLens\Subjects\CaptureMode;
 use Pushery\SQLens\Subjects\FoundSubjects;
+use Pushery\SQLens\Subjects\MigrationDirection;
 use Pushery\SQLens\Subjects\SubjectContext;
 use Pushery\SQLens\Today;
 use Pushery\SQLens\Tools\MissingToolNotice;
@@ -594,7 +605,7 @@ final readonly class LintRunner implements LintRuns
         }
 
         $pendingStatementsComplete = array_all($pendingFiles, static fn (string $file): bool => isset($capturedUp[$file]));
-        $pendingCreatedUncaptured = $this->createdUncaptured($run);
+        $pendingCreatedUncaptured = $this->createdUncaptured($run, $driver->key(), $subjectContext);
         $pendingDoBlockPrivileges = $this->declaredDoBlockPrivileges($run);
         $findings = $this->collector()->collect($run, $activeRules, $subjectContext, $this->projectRoot());
 
@@ -801,27 +812,72 @@ final readonly class LintRunner implements LintRuns
 
     /**
      * The tables the `up()` of a migration the pre-scan kept from running creates from a column
-     * list, read from its parse, lower-cased, sorted and each once.
+     * list, read from its parse, sorted and each once: the names a `Schema::create()` gives,
+     * lower-cased, and those of its raw `CREATE TABLE` texts, in their canonical form.
      *
      * Only those: a migration on a connection of its own is undetermined too, and what it creates
      * lands in another database.
      *
      * @return list<string>
      */
-    private function createdUncaptured(CaptureRun $run): array
+    private function createdUncaptured(CaptureRun $run, string $driverKey, SubjectContext $context): array
     {
         $created = [];
+        $canonicalization = $this->extensions->forDriver($driverKey);
 
         foreach ($run->results as $result) {
             if ($result->section === CaptureSection::Up
                 && $result->reason === UndeterminedReason::PreScanFlagged
                 && $result->foundSubjects instanceof FoundSubjects) {
                 array_push($created, ...$result->foundSubjects->created);
+
+                if ($canonicalization instanceof DriverCanonicalization) {
+                    foreach ($result->foundSubjects->rawCreates as $sql) {
+                        array_push($created, ...$this->createdByText($sql, $result, $canonicalization, $context));
+                    }
+                }
             }
         }
 
         $created = array_values(array_unique($created));
         sort($created, SORT_STRING);
+
+        return $created;
+    }
+
+    /**
+     * The tables a raw text creates from a column list, read as a captured statement is read: split
+     * into its statements, without the comments, through the canonicalization of the driver.
+     *
+     * The condition is the one the headroom check puts to a captured statement. A query fills the
+     * table it creates, and a body the classifier could not read is not known to be empty.
+     *
+     * @return list<string>
+     */
+    private function createdByText(string $sql, CaptureResult $result, DriverCanonicalization $canonicalization, SubjectContext $context): array
+    {
+        $parts = new StatementSplitter()->splitParts($sql, $canonicalization);
+        // A text the splitter cannot read names no table this run can rely on.
+        $statements = is_array($parts) ? array_filter($parts, static fn (StatementPart $part): bool => $part->isSql()) : [];
+        $canonicalizer = CanonicalizationPipeline::forDriver($canonicalization);
+        $created = [];
+
+        foreach ($statements as $index => $part) {
+            $statement = $canonicalizer->canonicalizeRaw(new RawStatement(
+                sql: CommentFreeStatement::of($part->text, $canonicalization),
+                origin: new StatementOrigin($result->file, $result->migrationClass, $index, MigrationDirection::Up),
+                withinTransaction: false,
+            ), $context);
+
+            if ($statement instanceof CanonicalStatement
+                && $statement->statementKind === StatementKind::CreateTable
+                && $statement->columnDefinitions !== null
+                && preg_match('/\bselect\b/i', $statement->canonicalSql) !== 1) {
+                foreach ($statement->targets ?? [] as $target) {
+                    $created[] = $target->qualifiedName();
+                }
+            }
+        }
 
         return $created;
     }

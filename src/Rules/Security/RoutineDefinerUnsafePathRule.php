@@ -26,11 +26,16 @@ use Pushery\SQLens\Subjects\SchemaObject;
  * It asks the catalog: for each schema in the routine's own path, may anybody other than the
  * routine's OWNER create objects there? `pg_namespace.nspacl` answers it, the grant reading already
  * carries it, and the answer is a fact about this server rather than an opinion about path hygiene.
- * A path of `pg_catalog`, or a schema only its owner may write to, produces nothing.
+ * A path of `pg_catalog`, or a schema only its owner may write to, produces nothing. Where nobody was
+ * granted anything on a schema that list is empty, and the reading carries PostgreSQL's default for
+ * it: the owner of the schema may create there, and nobody else.
  *
  * `pg_database_owner`, which `public` belongs to since PostgreSQL 15, counts as its one member, the
  * owner of the database. A routine of that owner may name `public`; for a routine of any other role
  * the owner of the database is somebody else.
+ *
+ * A superuser does not count. It may create in every schema and act as every role, so a routine it
+ * could mislead opens nothing to it.
  *
  * ## `pg_temp` is the second way, and it needs no grant at all
  *

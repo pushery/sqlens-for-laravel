@@ -67,8 +67,8 @@ final readonly class Canonicalizer
             }
 
             // A stage may abort the pipeline with a named domain failure — an
-            // unterminated quote, an over-qualified identifier, a driver missing a
-            // required artifact — which is propagated verbatim so the reason
+            // unterminated quote, a table with more than a schema in front, a driver
+            // missing a required artifact — which is propagated verbatim so the reason
             // survives. Anything else is a contract violation.
             if ($result instanceof CanonicalizationFailure) {
                 return $result;

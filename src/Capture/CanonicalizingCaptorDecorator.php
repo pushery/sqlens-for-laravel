@@ -73,6 +73,7 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
 {
     /**
      * @param  (Closure(string): string)|null  $toDefaultReading  rewrites a captured statement into the reading the canonicalization lexes by
+     * @param  bool  $takesCommentsAlone  whether the server accepts a call that sends nothing but comments
      */
     public function __construct(
         private Captor $inner,
@@ -81,6 +82,7 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
         private SubjectContext $context,
         private DriverCanonicalization $syntax,
         private ?Closure $toDefaultReading = null,
+        private bool $takesCommentsAlone = false,
     ) {}
 
     /**
@@ -95,6 +97,7 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
      * so the caller resolves both from the same driver.
      *
      * @param  (Closure(string): string)|null  $toDefaultReading  the connection's own reading translated into the default one, when its session reads text differently
+     * @param  bool  $takesCommentsAlone  whether the server accepts a call that sends nothing but comments
      */
     public static function forDriver(
         Captor $inner,
@@ -102,6 +105,7 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
         BindingFormatter $formatter,
         SubjectContext $context,
         ?Closure $toDefaultReading = null,
+        bool $takesCommentsAlone = false,
     ): self {
         return new self(
             $inner,
@@ -110,6 +114,7 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
             $context,
             $canonicalization,
             $toDefaultReading,
+            $takesCommentsAlone,
         );
     }
 
@@ -135,10 +140,11 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
      * is nothing to canonicalize into a subject.
      *
      * If any statement of a captured result cannot be rendered — an
-     * unrepresentable binding, an unbalanced placeholder count, a statement the
-     * pipeline rejects — the whole migration becomes undetermined with the named
-     * reason. A partial canonical sequence read as whole is worse than none: a
-     * rule would conclude from statements the migration does not actually run.
+     * unrepresentable binding, an unbalanced placeholder count, a placeholder the
+     * server never reads, a statement the pipeline rejects — the whole migration
+     * becomes undetermined with the named reason. A partial canonical sequence read
+     * as whole is worse than none: a rule would conclude from statements the
+     * migration does not actually run.
      */
     private function canonicalizeResult(CaptureResult $result): CaptureResult
     {
@@ -229,7 +235,9 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
      *
      * Comments that stand apart from the statements, behind the semicolon of the last one for example,
      * are no statement to the server and none here. A single statement keeps the entry, and only the
-     * text to canonicalize goes without them. An entry that is comments and nothing else stays whole.
+     * text to canonicalize goes without them. An entry that is comments and nothing else is none
+     * either on a server that takes such a call. On any other one the call fails, so the entry stays
+     * whole and leaves its migration undetermined.
      *
      * An entry the splitter cannot read stays whole, and the canonicalization decides about it as it
      * decides about any single statement. The splitter is stricter than the canonicalization on one
@@ -261,6 +269,10 @@ final readonly class CanonicalizingCaptorDecorator implements Captor
         }
 
         $statements = array_values(array_filter($parts, static fn (StatementPart $part): bool => $part->isSql()));
+
+        if ($this->takesCommentsAlone && $parts !== [] && array_all($parts, static fn (StatementPart $part): bool => $part->kind === StatementPartKind::Comment)) {
+            return [];
+        }
 
         if (count($statements) < 2) {
             $commented = array_any($parts, static fn (StatementPart $part): bool => $part->kind === StatementPartKind::Comment);

@@ -18,6 +18,10 @@ use Pushery\SQLens\Deploy\TargetlessPrivileges;
  * and a user-defined variable. A global or persisted variable, `SET ROLE`, `SET PASSWORD` and a
  * session variable this list does not name stay unanswered rather than assumed harmless: some
  * session variables need `SESSION_VARIABLES_ADMIN` or `SYSTEM_VARIABLES_ADMIN`.
+ *
+ * A plain `SELECT` reads and changes nothing, so it needs nothing this check asks about: Laravel writes one into the
+ * capture of a migration that reads rows or walks through them. One with a shared lock needs nothing beyond reading
+ * either. One that takes an exclusive lock on the rows it reads, writes a file or reads one stays unanswered.
  */
 final readonly class MysqlTargetlessPrivileges implements TargetlessPrivileges
 {
@@ -33,13 +37,21 @@ final readonly class MysqlTargetlessPrivileges implements TargetlessPrivileges
     /** One assignment of a SET: its scope, written as a word or behind `@@`, and the variable it sets. */
     private const string ASSIGNMENT = '/^(?:(GLOBAL|PERSIST|PERSIST_ONLY|SESSION|LOCAL)\s+)?(?:@@(?:(GLOBAL|PERSIST|PERSIST_ONLY|SESSION|LOCAL)\.)?)?`?([A-Za-z_][A-Za-z0-9_]*)`?\s*:?=/i';
 
+    /** What takes a `SELECT` past a read: a lock on its rows, or a file on the server. */
+    private const string PAST_A_READ = '/\bFOR\s+UPDATE\b|\bINTO\s+(?:OUTFILE|DUMPFILE)\b|\bLOAD_FILE\s*\(/i';
+
     public function requirementsOf(CapturedStatement $statement): ?array
     {
+        $sql = $statement->judgedSql() ?? $statement->rawSql;
+
+        if (preg_match('/^\(*\s*SELECT\b/i', $sql) === 1) {
+            return preg_match(self::PAST_A_READ, $sql) === 1 ? null : [];
+        }
+
         if ($statement->statementKind !== StatementKind::SessionSetting) {
             return null;
         }
 
-        $sql = $statement->judgedSql() ?? $statement->rawSql;
         $setting = (string) preg_replace('/^SET\s+/i', '', $sql);
 
         if (preg_match('/^(?:NAMES|CHARACTER\s+SET|CHARSET|(?:SESSION\s+|LOCAL\s+)?TRANSACTION)\b/i', $setting) === 1) {

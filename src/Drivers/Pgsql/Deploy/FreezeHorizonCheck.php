@@ -18,6 +18,7 @@ use Pushery\SQLens\Drivers\Pgsql\Catalog\ApplicationSearchPath;
 use Pushery\SQLens\Drivers\Pgsql\Catalog\FreezeThreshold;
 use Pushery\SQLens\Drivers\Pgsql\PgTypeChangeMatrix;
 use Pushery\SQLens\Drivers\Pgsql\Rules\Support\ColumnTypeChange;
+use Pushery\SQLens\Drivers\Pgsql\Rules\Support\TriggerPolicyOrRule;
 use Pushery\SQLens\Drivers\Pgsql\TypeChangeImpact;
 use Pushery\SQLens\Findings\CredentialRedactor;
 use Pushery\SQLens\Findings\DowntimeClass;
@@ -94,7 +95,9 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
      * and `DROP INDEX CONCURRENTLY` each waited, while an `INSERT` and a `SELECT` ran. `VALIDATE
      * CONSTRAINT`, a SHARE UPDATE EXCLUSIVE `ALTER TABLE`, waits behind the worker as well. A `DROP
      * INDEX` and a `REINDEX INDEX` name only their index, so its table is asked of the catalog
-     * ({@see IndexTables}).
+     * ({@see IndexTables}), and so are the tables the `CASCADE` of a `TRUNCATE` goes on to
+     * ({@see TruncatedTables}). A statement about a trigger, a policy or a rule conflicts as well and has
+     * no kind of its own, so it is read beside this list ({@see TriggerPolicyOrRule}).
      *
      * @var list<StatementKind>
      */
@@ -158,7 +161,8 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
         }
 
         try {
-            $targets = array_values(array_unique([...$targets, ...IndexTables::of($context->session, $indexesNamedAlone)]));
+            $cascaded = TruncatedTables::reachedByCascade($context->session, $context->pending->statements);
+            $targets = array_values(array_unique([...$targets, ...IndexTables::of($context->session, $indexesNamedAlone), ...$cascaded]));
 
             if ($targets === []) {
                 // Only indexes the catalog does not know yet: nothing this run drops or rebuilds exists
@@ -182,7 +186,7 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
         $findings = [];
 
         foreach ($ages as $row) {
-            $finding = $this->findingFor($context, $row, $running, $this->rewritesAnything($context));
+            $finding = $this->findingFor($context, $row, $running, $cascaded, $this->rewritesAnything($context));
 
             if ($finding instanceof Finding) {
                 $findings[] = $finding;
@@ -371,11 +375,11 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
      * The finding for one table, or null when neither clock is close enough to matter.
      *
      * @param  array<string, object>  $running
+     * @param  list<string>  $cascaded  the tables the run locks through the `CASCADE` of a `TRUNCATE`
      */
-    private function findingFor(PreflightContext $context, object $row, array $running, bool $rewrites): ?Finding
+    private function findingFor(PreflightContext $context, object $row, array $running, array $cascaded, bool $rewrites): ?Finding
     {
         $relation = $this->text($row, 'relation');
-        $lockedTable = $this->text($row, 'locked_table');
         $xidAge = $this->number($row, 'xid_age') ?? 0;
         $mxidAge = $this->number($row, 'mxid_age') ?? 0;
         $xidThreshold = $this->number($row, 'xid_threshold') ?? 0;
@@ -396,7 +400,7 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
         return Finding::fail(
             ruleId: self::ID,
             messagePrefix: DeployNotice::MESSAGE_PREFIX,
-            message: $this->message($relation, $lockedTable, $onMultixact, $xidAge, $mxidAge, $xidThreshold, $mxidThreshold, $ratio, $vacuum, $rewrites),
+            message: $this->message($this->subject($row, $cascaded), $onMultixact, $xidAge, $mxidAge, $xidThreshold, $mxidThreshold, $ratio, $vacuum, $rewrites),
             location: Location::inCatalog($context->driver, $context->connection, $relation, SchemaObjectType::Table),
             category: Category::Safety,
             level: Level::Capturable,
@@ -412,10 +416,43 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
         );
     }
 
+    /**
+     * Which table the deploy locks, and how the lock gets to the one the clocks belong to. A partition is
+     * reached through the partitioned table the run locks, and a table the migration does not name through the
+     * `CASCADE` of a `TRUNCATE`.
+     *
+     * @param  list<string>  $cascaded
+     */
+    private function subject(object $row, array $cascaded): string
+    {
+        $relation = $this->text($row, 'relation');
+        $lockedTable = $this->text($row, 'locked_table');
+
+        if ($lockedTable === '') {
+            $lockedTable = $relation;
+        }
+
+        $through = in_array($lockedTable, $cascaded, true) ? ' through the CASCADE of a TRUNCATE' : '';
+
+        return $lockedTable === $relation
+            ? sprintf(
+                'The deploy locks `%s`%s in a mode that the SHARE UPDATE EXCLUSIVE of a vacuum conflicts '
+                .'with, and that table is near its freeze horizon.',
+                $relation,
+                $through,
+            )
+            : sprintf(
+                'The deploy locks `%s`%s, and with it its partition `%s`, in a mode that the SHARE UPDATE '
+                .'EXCLUSIVE of a vacuum conflicts with, and that partition is near its freeze horizon.',
+                $lockedTable,
+                $through,
+                $relation,
+            );
+    }
+
     /** The sentence a reader acts on — what is close, on which clock, and what to do about it. */
     private function message(
-        string $relation,
-        string $lockedTable,
+        string $subject,
         bool $onMultixact,
         int $xidAge,
         int $mxidAge,
@@ -444,20 +481,6 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
 
         $state = $this->state($ratio, $vacuum);
         $rewriteNote = $rewrites ? $this->rewriteNote() : '';
-
-        // A partition is reached through the partitioned table the run locks, the name its migration wrote.
-        $subject = $lockedTable === '' || $lockedTable === $relation
-            ? sprintf(
-                'The deploy locks `%s` in a mode that the SHARE UPDATE EXCLUSIVE of a vacuum conflicts '
-                .'with, and that table is near its freeze horizon.',
-                $relation,
-            )
-            : sprintf(
-                'The deploy locks `%s`, and with it its partition `%s`, in a mode that the SHARE UPDATE '
-                .'EXCLUSIVE of a vacuum conflicts with, and that partition is near its freeze horizon.',
-                $lockedTable,
-                $relation,
-            );
 
         return sprintf(
             '%s %s %s An ordinary autovacuum yields '
@@ -537,6 +560,14 @@ final readonly class FreezeHorizonCheck implements PreflightCheck
         $targets = [];
 
         foreach ($context->pending->statements as $statement) {
+            $named = TriggerPolicyOrRule::read($statement->statementKind, $statement->judgedSql() ?? '');
+
+            if ($named instanceof TriggerPolicyOrRule) {
+                $targets[] = $named->catalogName();
+
+                continue;
+            }
+
             if (! in_array($statement->statementKind, self::CONFLICTING_KINDS, true)) {
                 continue;
             }

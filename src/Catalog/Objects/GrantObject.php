@@ -37,7 +37,7 @@ final readonly class GrantObject
      * @param  list<string>  $structuralOtherPrivileges  which of those unmapped names change a SCHEMA
      *                                                   on this engine, upper-cased. Empty for an
      *                                                   engine whose privileges all map onto
-     *                                                   canonical cases — see {@see self::isStructural()}
+     *                                                   canonical cases — see {@see self::structuralPrivileges()}
      */
     private function __construct(
         public string $grantee,
@@ -76,7 +76,7 @@ final readonly class GrantObject
      * @param  array<string, Privilege>  $privileges  engine's own name => the case it maps to
      * @param  list<string>  $structuralOtherPrivileges  which of this engine's unmapped privilege
      *                                                   names change a SCHEMA — see
-     *                                                   {@see self::isStructural()}. Empty for an
+     *                                                   {@see self::structuralPrivileges()}. Empty for an
      *                                                   engine whose privileges all map onto
      *                                                   canonical cases.
      * @param  bool  $coversEveryPrivilege  whether this grant carries every privilege its engine
@@ -174,8 +174,15 @@ final readonly class GrantObject
         return $this->grantee === self::PUBLIC_GRANTEE;
     }
 
+    /** Whether it hands out the power to change the schema rather than the data in it. */
+    public function isStructural(): bool
+    {
+        return $this->structuralPrivileges() !== [];
+    }
+
     /**
-     * Whether it hands out the power to change the schema rather than the data in it.
+     * The privileges of this grant that change the schema rather than the data in it, by the names a
+     * `REVOKE` takes: the engine's own ones first and the canonical ones after them, both sorted.
      *
      * Asked here so the definition cannot drift between the rules that use it — but in two halves,
      * because one of them is not the same question on both engines.
@@ -198,26 +205,23 @@ final readonly class GrantObject
      * vocabulary — an architecture test says so, and it is right. An engine whose privileges all map
      * onto canonical cases supplies nothing, which is the correct answer for PostgreSQL rather than
      * an omission.
+     *
+     * @return list<string>
      */
-    public function isStructural(): bool
+    public function structuralPrivileges(): array
     {
-        if ($this->has(Privilege::Create)) {
-            return true;
-        }
-        if ($this->has(Privilege::Truncate)) {
-            return true;
-        }
-        if ($this->has(Privilege::AlterSystem)) {
-            return true;
-        }
-        if ($this->has(Privilege::Trigger)) {
-            return true;
-        }
-
-        return array_any(
+        $names = array_values(array_filter(
             $this->otherPrivileges,
             fn (string $name): bool => in_array($name, $this->structuralOtherPrivileges, true),
-        );
+        ));
+
+        foreach ([Privilege::AlterSystem, Privilege::Create, Privilege::Trigger, Privilege::Truncate] as $privilege) {
+            if ($this->has($privilege)) {
+                $names[] = strtoupper(str_replace('_', ' ', $privilege->value));
+            }
+        }
+
+        return $names;
     }
 
     /** Deterministic ordering: object, then grantee — the order a reader scans a report in. */

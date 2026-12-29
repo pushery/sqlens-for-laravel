@@ -360,15 +360,15 @@ final class PgsqlCanonicalization implements DeclaresReservedWords, DriverCanoni
                     SignatureElement::keyword('CREATE'), SignatureElement::optionalModifiers(),
                     SignatureElement::keyword('INDEX'), SignatureElement::optionalModifiers(),
                     SignatureElement::target($index),
-                    SignatureElement::keyword('ON'), SignatureElement::target($table),
+                    SignatureElement::keyword('ON'), SignatureElement::optionalModifiers(), SignatureElement::target($table),
                     SignatureElement::columnList(), SignatureElement::endOfStatement(),
                 ]),
-                // CREATE [UNIQUE] INDEX [CONCURRENTLY] <i> ON <t>
+                // CREATE [UNIQUE] INDEX [CONCURRENTLY] <i> ON [ONLY] <t>
                 new StatementSignature(StatementKind::CreateIndex, [
                     SignatureElement::keyword('CREATE'), SignatureElement::optionalModifiers(),
                     SignatureElement::keyword('INDEX'), SignatureElement::optionalModifiers(),
                     SignatureElement::target($index),
-                    SignatureElement::keyword('ON'), SignatureElement::target($table),
+                    SignatureElement::keyword('ON'), SignatureElement::optionalModifiers(), SignatureElement::target($table),
                 ]),
                 // CREATE TABLE [IF NOT EXISTS] <t> (<column definitions>)
                 //

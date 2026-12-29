@@ -125,6 +125,16 @@ abstract readonly class ExternalSqlFormatter implements SqlFormatter
             );
         }
 
+        if ($run->outcome === ToolRunOutcome::Crashed) {
+            return FormatResult::undetermined(
+                FormatUndeterminedReason::ToolCrashed,
+                $this->name(),
+                $dialect,
+                $style,
+                sprintf('the formatter was ended by signal %d before it answered', $run->signal),
+            );
+        }
+
         if ($run->outcome === ToolRunOutcome::StartFailed) {
             return FormatResult::undetermined(
                 FormatUndeterminedReason::ToolMissing,

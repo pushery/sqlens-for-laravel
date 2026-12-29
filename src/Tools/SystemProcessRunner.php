@@ -7,6 +7,7 @@ namespace Pushery\SQLens\Tools;
 use Closure;
 use Override;
 use Pushery\SQLens\Findings\CompositeCredentialRedactor;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -158,6 +159,18 @@ final readonly class SystemProcessRunner implements ProcessRunner
                 ToolRunResult::NO_EXIT_CODE,
                 '',
                 $this->excerpt($process->getErrorOutput()),
+            );
+        } catch (ProcessSignaledException $ended) {
+            // Symfony throws for a process that a signal it did not send itself has ended. The tool
+            // crashed, or something outside killed it, and whatever it printed until then is no
+            // report. Passed on, the exception would end the run and take with it what every rule
+            // and every other migration had to say.
+            return new ToolRunResult(
+                ToolRunOutcome::Crashed,
+                ToolRunResult::NO_EXIT_CODE,
+                '',
+                $this->excerpt($process->getErrorOutput()),
+                $ended->getSignal(),
             );
         }
 

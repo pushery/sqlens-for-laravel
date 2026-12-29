@@ -36,8 +36,9 @@ final readonly class PendingWork
      *                                                                                           with `#[DoBlockPrivilege]`, keyed by the statement itself so
      *                                                                                           no position has to line up with `$statements`
      * @param  list<string>  $createdUncaptured  the tables a pending migration the pre-scan kept
-     *                                           from running builds from a Blueprint closure, so
-     *                                           from a column list, read from its parse. None of
+     *                                           from running builds from a column list, with a
+     *                                           Blueprint closure or a raw `CREATE TABLE`, read
+     *                                           from its parse. None of
      *                                           its statements is among `$statements`, and behind
      *                                           a guard the create runs only where the table is
      *                                           missing, so a check asks that before it takes one

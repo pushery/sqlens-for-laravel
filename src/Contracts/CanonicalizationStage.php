@@ -14,8 +14,8 @@ use Pushery\SQLens\Subjects\SubjectContext;
  *   - a CanonicalStatement, to finalize it early; or
  *   - a CanonicalStatement is not the only terminal — a CanonicalizationFailure
  *     aborts the pipeline with a named, three-valued reason (an unterminated
- *     quote, an over-qualified identifier, a driver missing a required artifact),
- *     which the Canonicalizer propagates verbatim.
+ *     quote, a table with more than a schema in front, a driver missing a required
+ *     artifact), which the Canonicalizer propagates verbatim.
  *
  * The return is `mixed` on purpose — the Canonicalizer validates it at runtime:
  * a stage that returns anything other than those three is a contract violation

@@ -17,7 +17,8 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
 use Pushery\SQLens\Subjects\SubjectContext;
 
 /**
- * What a whole preflight run answered.
+ * What a whole run of the deploy checks answered: the preflight before a deploy, and the
+ * verification after it.
  *
  * The two lists are kept apart deliberately. `$results` is what the run LEARNED; `$notApplicable`
  * is what it never asked because the question does not exist on this engine. Merging them would

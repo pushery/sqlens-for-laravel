@@ -77,7 +77,7 @@ final readonly class StatementIdentity
             }
 
             if ($token->kind === SqlTokenKind::String && isset($sqlBodies[$statement])
-                && preg_match('/\A(\$[A-Za-z_0-9]*\$)(.*)\1\z/s', $token->text, $body) === 1) {
+                && preg_match('/\A(\$[A-Za-z_0-9\x80-\xff]*\$)(.*)\1\z/s', $token->text, $body) === 1) {
                 [$bodyCode, $bodyComments] = self::read($body[2], $dialect);
                 $code = [...$code, [$body[1], $body[1]], ...$bodyCode, [$body[1], $body[1]]];
                 $comments = [...$comments, ...$bodyComments];

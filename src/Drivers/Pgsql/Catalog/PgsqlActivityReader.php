@@ -284,7 +284,8 @@ final readonly class PgsqlActivityReader implements ActivityReader
      * @param  list<mixed>  $rows
      * @param  list<string>  $objects  the focus set, so the answer speaks the caller's vocabulary
      * @return array<string, array<string, LockMode|null>> pid => focus relation => strongest held mode,
-     *                                                     relations in a stable order
+     *                                                     relations in a stable order; a table asked for
+     *                                                     under both its names stands under both
      */
     private function heldRelations(array $rows, array $objects = []): array
     {
@@ -296,30 +297,31 @@ final readonly class PgsqlActivityReader implements ActivityReader
             }
 
             $pid = $this->text($row, 'pid');
-            // Reported in the CALLER'S vocabulary, not the catalog's. The focus set is what the
-            // check will compare against, and it holds whatever the migration wrote — a bare
-            // `users` for the ordinary `Schema::table('users', …)`. Handing back the composed
-            // `public.users` there would find the lock and then fail to match it, which is the same
-            // silence one step further along.
             $qualified = $this->text($row, 'relation');
-            $bare = $this->text($row, 'bare_relation');
 
-            $relation = in_array($qualified, $objects, true)
-                ? $qualified
-                : (in_array($bare, $objects, true) ? $bare : $qualified);
-
-            if ($pid === '' || $relation === '') {
+            if ($pid === '' || $qualified === '') {
                 continue;
             }
+
+            // Reported in the CALLER'S vocabulary, not the catalog's. The focus set is what the
+            // check will compare against, and it holds whatever the migration wrote — a bare
+            // `users` for the ordinary `Schema::table('users', …)`, or `public.users`. Handing back
+            // the composed name for a bare one would find the lock and then fail to match it, which
+            // is the same silence one step further along. A migration that writes one table both ways
+            // asks about it under both, and may take another lock under each, so the held lock is
+            // reported under every name asked, the one with the schema first.
+            $asked = array_values(array_intersect([$qualified, $this->text($row, 'bare_relation')], $objects));
 
             // A session holds several locks on one table as a matter of course (a transaction that
             // read it and then wrote to it holds both), and the one that decides what it is in the
             // way of is the strongest. A mode this build cannot place counts as the strongest of all.
             $mode = self::LOCK_MODES[$this->text($row, 'mode')] ?? null;
 
-            $held[$pid][$relation] = array_key_exists($relation, $held[$pid] ?? [])
-                ? $this->stronger($held[$pid][$relation], $mode)
-                : $mode;
+            foreach ($asked === [] ? [$qualified] : $asked as $relation) {
+                $held[$pid][$relation] = array_key_exists($relation, $held[$pid] ?? [])
+                    ? $this->stronger($held[$pid][$relation], $mode)
+                    : $mode;
+            }
         }
 
         return $held;
@@ -363,6 +365,9 @@ final readonly class PgsqlActivityReader implements ActivityReader
      * find this table, over the application's `search_path` recorded before the reading pinned its
      * own ({@see ApplicationSearchPath::visible()}). `search_path` is a LIST, so appending a guessed
      * `public.` would have been exactly the assumption this package refuses.
+     *
+     * `bare_relation` comes back only for a table that path finds by it, so that a lock on a table of
+     * the same name in another schema, asked for with its schema, is never reported under the bare one.
      */
     private function heldRelationQuery(int $objectCount): string
     {
@@ -371,7 +376,7 @@ final readonly class PgsqlActivityReader implements ActivityReader
         return <<<SQL
             select l.pid as pid,
                    n.nspname || '.' || c.relname as relation,
-                   c.relname as bare_relation,
+                   case when {$visible} then c.relname end as bare_relation,
                    l.mode as mode
               from pg_locks l
               join pg_class c on c.oid = l.relation
