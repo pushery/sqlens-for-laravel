@@ -22,6 +22,8 @@ use Pushery\SQLens\Exceptions\UnknownCategory;
  */
 trait SharesRunOptions
 {
+    use ReadsNumberOptions;
+
     // The output plumbing every suite command needs, whatever flags it narrows a run with. Split
     // apart because this trait's validators read `--level`, `--category` and `--min-severity`, and
     // a command that offers none of those cannot use them — see WritesReportOutput's own note.
@@ -36,9 +38,9 @@ trait SharesRunOptions
      */
     private function validatedLevel(): int|false|null
     {
-        $level = $this->option('level');
+        $level = $this->numberOption($this->option('level'));
 
-        if (! is_string($level) || $level === '') {
+        if ($level === null) {
             return null;
         }
 

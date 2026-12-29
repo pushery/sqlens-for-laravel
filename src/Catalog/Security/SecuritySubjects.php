@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushery\SQLens\Catalog\Security;
 
 use Pushery\SQLens\Catalog\Objects\GrantObject;
+use Pushery\SQLens\Catalog\Objects\GrantOrigin;
 use Pushery\SQLens\Catalog\Objects\GrantReading;
 use Pushery\SQLens\Catalog\Objects\HbaReading;
 use Pushery\SQLens\Catalog\Objects\HbaRule;
@@ -77,12 +78,20 @@ final readonly class SecuritySubjects
         // definer routine over the same rows. A role with an implicit member is read as that member,
         // in a grant and as the owner of a routine, because no other role is a member of it.
         $members = self::implicitMembers($roles);
-        $creators = self::schemaCreators($grants, $members);
+        $creators = self::schemaCreators($grants, $members, self::superusers($roles));
+
+        // What each role owns, counted once as well: the finding about the runtime role names it, and
+        // the owner's own entry on a table or a schema is then no finding beside that one.
+        $owned = self::ownedObjects($roles, $grants);
+
+        // The other direction of the same membership: the roles the connecting account belongs to
+        // although no grant says so.
+        $implicit = self::heldWithoutAGrant($connected, $members);
 
         return [
-            ...array_map(static fn (RoleObject $role): SchemaObject => self::role($role, $rls, $hba, $context, $separation), $roles->roles),
-            ...array_map(static fn (GrantObject $grant): SchemaObject => self::grant($grant, $context, $separation, $connected), $grants->grants),
-            ...array_map(static fn (RlsState $state): SchemaObject => self::rlsState($state, $bypass, $connected, $context), $rls->states),
+            ...array_map(static fn (RoleObject $role): SchemaObject => self::role($role, $rls, $hba, $context, $separation, $owned), $roles->roles),
+            ...array_map(static fn (GrantObject $grant): SchemaObject => self::grant($grant, $context, $separation, $connected, $owned, $members, $implicit), $grants->grants),
+            ...array_map(static fn (RlsState $state): SchemaObject => self::rlsState($state, $bypass, $connected, $implicit, $context), $rls->states),
             ...array_map(static fn (HbaRule $rule): SchemaObject => self::hbaRule($rule, $context), $hba->rules),
             ...array_map(static fn (RoutineObject $routine): SchemaObject => self::routine($routine, $creators, $members, $context), $routines->routines),
         ];
@@ -124,14 +133,16 @@ final readonly class SecuritySubjects
      * every object the owner holds by being a member — PostgreSQL applies an owner's exemption
      * to any role that has the owner's rights through membership, so a comparison on the name alone
      * would answer no for the arrangement most deploys actually have (`app` a member of `app_owner`).
+     *
+     * @param  list<string>  $implicit  the roles the connecting account belongs to without a grant
      */
-    private static function ownedByConnection(RlsState $state, ?RoleObject $connected): bool
+    private static function ownedByConnection(RlsState $state, ?RoleObject $connected, array $implicit): bool
     {
         if ($state->owner === '' || ! $connected instanceof RoleObject) {
             return false;
         }
 
-        return $state->owner === $connected->name || in_array($state->owner, $connected->reachableRoles, true);
+        return $state->owner === $connected->name || in_array($state->owner, [...$connected->reachableRoles, ...$implicit], true);
     }
 
     /**
@@ -186,8 +197,10 @@ final readonly class SecuritySubjects
      * subjects the ordinary catalog reader produces for every table in the schema. Without that marker
      * the four RLS rules would judge every table in the database, which is exactly the guessing the
      * reader refuses to do one layer down.
+     *
+     * @param  list<string>  $implicit  the roles the connecting account belongs to without a grant
      */
-    private static function rlsState(RlsState $state, string $bypassingRoles, ?RoleObject $connected, SubjectContext $context): SchemaObject
+    private static function rlsState(RlsState $state, string $bypassingRoles, ?RoleObject $connected, array $implicit, SubjectContext $context): SchemaObject
     {
         return new SchemaObject(
             SchemaObjectType::Table,
@@ -223,7 +236,7 @@ final readonly class SecuritySubjects
                 // The table as the ALTER TABLE these findings close with names it, quoted by the
                 // reader. `qualifiedName` is the name for reading.
                 'statement_name' => $state->statementName,
-                'rls_owner_is_connection' => self::ownedByConnection($state, $connected),
+                'rls_owner_is_connection' => self::ownedByConnection($state, $connected, $implicit),
                 // The partitions a role reads around this table's policies, each with the roles holding
                 // a privilege on it directly, and the first one as a statement names it, for the remedy.
                 // A query against a partition applies its own row-level security, not the table's.
@@ -308,15 +321,46 @@ final readonly class SecuritySubjects
     }
 
     /**
+     * The roles whose rights the connecting account has although no grant of membership says so.
+     *
+     * The owner of the database is the one member of `pg_database_owner`, and an account that has the
+     * rights of that owner has the membership with them.
+     *
+     * @param  array<string, string>  $members  role name => its one member without a grant
+     * @return list<string>
+     */
+    private static function heldWithoutAGrant(?RoleObject $connected, array $members): array
+    {
+        if (! $connected instanceof RoleObject) {
+            return [];
+        }
+
+        return array_keys(array_filter(
+            $members,
+            static fn (string $member): bool => $member === $connected->name || in_array($member, $connected->reachableRoles, true),
+        ));
+    }
+
+    /** @return list<string> the roles PostgreSQL asks no privilege of */
+    private static function superusers(RoleReading $roles): array
+    {
+        return array_column(array_filter($roles->roles, static fn (RoleObject $role): bool => $role->has(RoleAttribute::Superuser)), 'name');
+    }
+
+    /**
      * Schema name => the accounts who may CREATE in it, from the grant reading alone.
      *
      * `PUBLIC` arrives as an empty grantee and is kept as `PUBLIC`, because it is the answer that
      * matters most here: a schema anyone may create in is the classic search-path substitution.
      *
+     * A superuser is left out. It may create in every schema, with an entry there or without one, and
+     * whatever a routine runs as gives it nothing it does not have.
+     *
      * @param  array<string, string>  $members  role name => its one member without a grant
+     * @param  list<string>  $superusers
      * @return array<string, list<string>>
      */
-    private static function schemaCreators(GrantReading $grants, array $members): array
+    private static function schemaCreators(GrantReading $grants, array $members, array $superusers): array
     {
         $creators = [];
 
@@ -330,10 +374,43 @@ final readonly class SecuritySubjects
             }
 
             $grantee = $grant->grantee === '' ? GrantObject::PUBLIC_GRANTEE : $grant->grantee;
-            $creators[$grant->objectName][] = $members[$grantee] ?? $grantee;
+            $account = $members[$grantee] ?? $grantee;
+
+            if (! in_array($account, $superusers, true)) {
+                $creators[$grant->objectName][] = $account;
+            }
         }
 
         return $creators;
+    }
+
+    /**
+     * Role name => how many tables it owns, and how many schemas it may create in as their owner, for
+     * each role with at least one of either.
+     *
+     * The tables come from the role reading. The schemas come from the owner's own entry in the grant
+     * reading, so an owner that gave up `CREATE` on its schema is not counted for it.
+     *
+     * @return array<string, array{tables: int, schemas: int}>
+     */
+    private static function ownedObjects(RoleReading $roles, GrantReading $grants): array
+    {
+        $owned = [];
+
+        foreach ($roles->roles as $role) {
+            if ($role->ownedTables !== null && $role->ownedTables > 0) {
+                $owned[$role->name] = ['tables' => $role->ownedTables, 'schemas' => 0];
+            }
+        }
+
+        foreach ($grants->grants as $grant) {
+            if ($grant->origin === GrantOrigin::Owner && $grant->objectType === SchemaObjectType::Schema && $grant->has(Privilege::Create)) {
+                $owned[$grant->grantee] ??= ['tables' => 0, 'schemas' => 0];
+                $owned[$grant->grantee]['schemas']++;
+            }
+        }
+
+        return $owned;
     }
 
     /**
@@ -450,8 +527,16 @@ final readonly class SecuritySubjects
         );
     }
 
-    private static function role(RoleObject $role, RlsReading $rls, HbaReading $hba, SubjectContext $context, ConnectionSeparation $separation): SchemaObject
+    /**
+     * @param  array<string, array{tables: int, schemas: int}>  $owned  role name => what it owns
+     */
+    private static function role(RoleObject $role, RlsReading $rls, HbaReading $hba, SubjectContext $context, ConnectionSeparation $separation, array $owned): SchemaObject
     {
+        // What the roles own whose rights this one has through membership. Sorted, so an unchanged
+        // server reads the same twice.
+        $reached = array_intersect_key($owned, array_flip($role->reachableRoles));
+        ksort($reached, SORT_STRING);
+
         return new SchemaObject(
             SchemaObjectType::Role,
             $role->identity(),
@@ -531,6 +616,12 @@ final readonly class SecuritySubjects
                 // reading that could not ask must not answer "owns nothing", which is exactly the
                 // shape a clean server has.
                 'owned_tables' => $role->ownedTables,
+                // The schemas are the other half of the same right, and so is what a role owns whose
+                // rights this one has. The names are separated by NUL, which none of them can hold.
+                'owned_schemas' => $owned[$role->name]['schemas'] ?? 0,
+                'owners_reached' => implode("\0", array_keys($reached)),
+                'owned_tables_reached' => array_sum(array_column($reached, 'tables')),
+                'owned_schemas_reached' => array_sum(array_column($reached, 'schemas')),
                 // The RLS reading's two states, carried on the one subject every run has. A rule that
                 // has to say "nothing was checked" needs something to attach that to, and a run whose
                 // project named no tables has no table subject by construction — which is precisely the
@@ -568,8 +659,20 @@ final readonly class SecuritySubjects
         );
     }
 
-    private static function grant(GrantObject $grant, SubjectContext $context, ConnectionSeparation $separation, ?RoleObject $connected): SchemaObject
+    /**
+     * @param  array<string, array{tables: int, schemas: int}>  $owned  role name => what it owns
+     * @param  array<string, string>  $members  role name => its one member without a grant
+     * @param  list<string>  $implicit  the roles the connecting account belongs to without a grant
+     */
+    private static function grant(GrantObject $grant, SubjectContext $context, ConnectionSeparation $separation, ?RoleObject $connected, array $owned, array $members, array $implicit): SchemaObject
     {
+        // Whether the runtime role holds this one as the owner of the database. Where one account
+        // serves the requests and deploys, that account needs the right, and the rule about the two
+        // connections is the one to say so.
+        $asDatabaseOwner = in_array($grant->grantee, $implicit, true)
+            && ! $separation->isOneAccount()
+            && $separation->isRuntimeGrantee($grant->grantee, $implicit);
+
         return new SchemaObject(
             SchemaObjectType::Grant,
             $grant->objectType->value.':'.$grant->objectName.':'.$grant->grantee,
@@ -595,6 +698,9 @@ final readonly class SecuritySubjects
                 'all_privileges' => $grant->coversEveryPrivilege,
                 'to_public' => $grant->isToPublic(),
                 'structural' => $grant->isStructural(),
+                // …and which of its privileges those are. A rule that advises to revoke them must not
+                // take the rest of the grant along.
+                'structural_privileges' => implode(',', $grant->structuralPrivileges()),
                 'origin' => $grant->origin->value,
                 // The one question every grant rule starts from: did somebody here decide this, or is
                 // it what the engine ships?
@@ -602,8 +708,21 @@ final readonly class SecuritySubjects
                 // Whether this grant is one the RUNTIME role holds, and whether that role is also the
                 // one migrations deploy with. Both decided here, once, from the reading and the config
                 // — a rule deriving it per grant would be three derivations of one fact.
-                'runtime_grantee' => $separation->isRuntimeGrantee($grant->grantee, $connected->reachableRoles ?? []),
+                'runtime_grantee' => $asDatabaseOwner || $separation->isRuntimeGrantee($grant->grantee, $connected->reachableRoles ?? []),
                 'runtime_is_migration' => $separation->runtimeIsMigration(),
+                // The runtime role itself, which is not the grantee where it holds the grant through a
+                // membership.
+                'runtime_role' => $separation->runtimeRole,
+                // …and the role that owns the database, where that is how the runtime role holds it.
+                'implicit_member' => $asDatabaseOwner ? $members[$grant->grantee] : null,
+                // The owner's own entry on a table or a schema, where the owner is counted with what it
+                // owns. PostgreSQL writes that entry out with the first grant on the object, and a schema
+                // is read with it before, so it says nothing about the owner that the finding about the
+                // role does not say.
+                'counted_with_its_owner' => $grant->origin === GrantOrigin::Owner
+                    && in_array($grant->objectType, [SchemaObjectType::Table, SchemaObjectType::Schema], true)
+                    && isset($owned[$grant->grantee])
+                    && ! $asDatabaseOwner,
                 // Whether this grant belongs to the account SQLens itself connected as. Derived once
                 // here from the role reading, because a rule asking it would have to walk the roles
                 // again per grant — and because getting it wrong has a specific cost: a tool that

@@ -149,7 +149,7 @@ final readonly class DriverCaptorFactory
             return DriverResolutionFailure::unknownDriver($context->driver);
         }
 
-        return CanonicalizingCaptorDecorator::forDriver($inner, $canonicalization, $formatter, $context);
+        return CanonicalizingCaptorDecorator::forDriver($inner, $canonicalization, $formatter, $context, takesCommentsAlone: $this->takesCommentsAlone($context->driver));
     }
 
     /**
@@ -254,7 +254,7 @@ final readonly class DriverCaptorFactory
         );
 
         return $this->gateOver(
-            CanonicalizingCaptorDecorator::forDriver($inner, $canonicalization, $formatter, $this->subjectContextFor($key), $this->defaultReadingFor($key, $connectionName)),
+            CanonicalizingCaptorDecorator::forDriver($inner, $canonicalization, $formatter, $this->subjectContextFor($key), $this->defaultReadingFor($key, $connectionName), $this->takesCommentsAlone($key)),
             $connectionName,
             $canonicalization,
             $formatter,
@@ -286,6 +286,7 @@ final readonly class DriverCaptorFactory
             $formatter,
             $this->subjectContextFor($key),
             $this->defaultReadingFor($key, $connectionName),
+            $this->takesCommentsAlone($key),
         );
     }
 
@@ -651,6 +652,15 @@ final readonly class DriverCaptorFactory
         $mode = MysqlSqlMode::ofConnection($this->effectiveConnectionConfig($connectionName));
 
         return $mode->readsLikeTheDefault() ? null : $mode->toDefaultReading(...);
+    }
+
+    /**
+     * Whether the server of a driver accepts a call that sends nothing but comments. MySQL does. On
+     * PostgreSQL PDO raises an error over it, so a migration with one stops there.
+     */
+    private function takesCommentsAlone(string $key): bool
+    {
+        return $key === 'mysql';
     }
 
     /**

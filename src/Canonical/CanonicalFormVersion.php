@@ -226,8 +226,42 @@ final readonly class CanonicalFormVersion
      *       form 12 -> INSERT INTO orders (id) VALUES (1) ON conflict DO nothing
      *
      * The MySQL list did not change.
+     *
+     * Went to 13 for `REPLACE` in the MySQL list, so that the statement leads with a keyword, a
+     * signature reads its table and it is {@see StatementKind::Dml}, as an `INSERT` is. Before, it had
+     * no canonical form and made its whole migration undetermined. MySQL reserves the word, so a name
+     * spelled with it kept its quotes already; what moves is the word where it is syntax, which is
+     * also the function of that name and `CREATE OR REPLACE`:
+     *
+     *     replace into `orders` (`total`) values (1)
+     *       form 12 -> no canonical form (unrecognized_statement_form)
+     *       form 13 -> REPLACE INTO orders (total) VALUES (1)
+     *
+     *     update `orders` set `phone` = replace(`phone`, '-', '') where `id` = 1
+     *       form 12 -> UPDATE orders SET phone = replace(phone, '-', '') WHERE id = 1
+     *       form 13 -> UPDATE orders SET phone = REPLACE(phone, '-', '') WHERE id = 1
+     *
+     * The same step took `PARTITION` into that list. Before, the word reached the signatures as a name,
+     * so a dropped partition read as a dropped column called `partition` and an added one as an added
+     * column. Both are an `ALTER TABLE` on the table now. MySQL reserves this word as well:
+     *
+     *     alter table `orders` drop partition `p2025`
+     *       form 12 -> ALTER TABLE orders DROP partition p2025   (drop_column, column partition)
+     *       form 13 -> ALTER TABLE orders DROP PARTITION p2025   (alter_table)
+     *
+     * PostgreSQL has neither statement, and its list did not change. What moves there is an escape string
+     * that goes on in a later line: it is one literal, so the line end between its parts stays, which was
+     * a blank in form 12.
+     *
+     * On both engines a column may stand behind its schema and its table since the same step. A name of
+     * three parts was refused before, wherever it stood, and Laravel writes one beside every change to a
+     * table in a schema:
+     *
+     *     comment on column "audit"."logs"."name" is null
+     *       form 12 -> no canonical form (too_many_qualification_levels)
+     *       form 13 -> COMMENT ON COLUMN audit.logs.name IS NULL
      */
-    public const int CURRENT = 12;
+    public const int CURRENT = 13;
 
     public function __construct(public int $version) {}
 

@@ -72,6 +72,40 @@ final readonly class Identifier
 
     public static function parse(string $reference, DriverCanonicalization $driver): self|CanonicalizationFailure
     {
+        $components = self::components($reference, $driver);
+        if ($components instanceof CanonicalizationFailure) {
+            return $components;
+        }
+
+        return match (count($components)) {
+            1 => new self(null, $components[0]),
+            self::MAX_LEVELS => new self($components[0], $components[1]),
+            default => CanonicalizationFailure::tooManyQualificationLevels($reference, count($components)),
+        };
+    }
+
+    /**
+     * The canonical rendering of a reference with any number of parts, joined by dots.
+     *
+     * An object in a schema has two of them at most. A column can stand behind its schema and its table, as Laravel
+     * writes it for a table in a schema: `comment on column "audit"."logs"."name"`.
+     */
+    public static function canonicalReference(string $reference, DriverCanonicalization $driver): string|CanonicalizationFailure
+    {
+        $components = self::components($reference, $driver);
+
+        return $components instanceof CanonicalizationFailure
+            ? $components
+            : implode('.', array_map(static fn (IdentifierComponent $component): string => $component->canonical, $components));
+    }
+
+    /**
+     * The parts of a reference, each in its canonical form.
+     *
+     * @return non-empty-list<IdentifierComponent>|CanonicalizationFailure
+     */
+    private static function components(string $reference, DriverCanonicalization $driver): array|CanonicalizationFailure
+    {
         $quote = $driver->quotingCharacter();
         if ($quote === '') {
             return CanonicalizationFailure::missingCanonicalArtifact('identifier quoting character');
@@ -80,10 +114,6 @@ final readonly class Identifier
         $segments = self::splitRawSegments(trim($reference), $quote);
         if ($segments instanceof CanonicalizationFailure) {
             return $segments;
-        }
-
-        if (count($segments) > self::MAX_LEVELS) {
-            return CanonicalizationFailure::tooManyQualificationLevels($reference, count($segments));
         }
 
         $components = [];
@@ -96,9 +126,7 @@ final readonly class Identifier
             $components[] = $component;
         }
 
-        return count($components) === self::MAX_LEVELS
-            ? new self($components[0], $components[1])
-            : new self(null, $components[0]);
+        return $components;
     }
 
     /**
@@ -106,7 +134,7 @@ final readonly class Identifier
      * intact (a dot inside a quoted identifier does not qualify). A quote that is
      * never closed is a named failure, not a guessed split.
      *
-     * @return list<string>|CanonicalizationFailure
+     * @return non-empty-list<string>|CanonicalizationFailure
      */
     private static function splitRawSegments(string $reference, string $quote): array|CanonicalizationFailure
     {

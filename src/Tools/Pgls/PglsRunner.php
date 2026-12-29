@@ -255,6 +255,7 @@ final readonly class PglsRunner
     {
         return match ($result->outcome) {
             ToolRunOutcome::TimedOut => 'postgrestools did not finish inside its timeout, so nothing was measured'.$this->stderrSuffix($result),
+            ToolRunOutcome::Crashed => sprintf('postgrestools was ended by signal %d before it reported anything, so nothing was measured%s', $result->signal, $this->stderrSuffix($result)),
             // The binary was found and the version accepted, so a start failure here means it
             // stopped being runnable between the two.
             default => sprintf('postgrestools could not be started (exit %d)%s', $result->exitCode, $this->stderrSuffix($result)),

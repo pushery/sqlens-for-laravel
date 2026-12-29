@@ -26,17 +26,12 @@ use Pushery\SQLens\Contracts\DriverCanonicalization;
 final class QuotedSpan
 {
     /**
-     * One past the name, the literal, the quoted name or the dollar-quoted string that stands at $at for the
-     * server of $driver, or null where none does. One that never closes runs to the end.
+     * One past the literal, the quoted name or the dollar-quoted string that opens at $at for the server of
+     * $driver, or null where none does. One that never closes runs to the end.
      */
     public static function endOfOneAt(string $sql, int $at, DriverCanonicalization $driver): ?int
     {
-        // A dollar sign inside a name is a part of it, as in `audit$log$2024`, and opens no string.
-        if (preg_match('/\G[A-Za-z_\x80-\xff][A-Za-z0-9_$\x80-\xff]*/', $sql, $name, 0, $at) === 1) {
-            return $at + strlen($name[0]);
-        }
-
-        $tag = $driver->supportsDollarQuotedStrings() ? self::dollarTagAt($sql, $at) : null;
+        $tag = $driver->supportsDollarQuotedStrings() ? self::openingDollarTagAt($sql, $at) : null;
 
         if ($tag !== null) {
             return self::endOfDollarQuoted($sql, $at, $tag) ?? strlen($sql);
@@ -55,11 +50,12 @@ final class QuotedSpan
 
     /**
      * One past the closing delimiter of the string literal that opens at $start, or null when it
-     * never closes.
+     * never closes. An escape string that goes on in a later line ends with its last part.
      */
     public static function endOfLiteral(string $sql, int $start, string $delimiter, bool $backslashEscapes): ?int
     {
-        $backslashEscapes = $backslashEscapes || ($delimiter === "'" && self::opensEscapeString($sql, $start));
+        $escapeString = ! $backslashEscapes && $delimiter === "'" && self::opensEscapeString($sql, $start);
+        $backslashEscapes = $backslashEscapes || $escapeString;
         $length = strlen($sql);
         $i = $start + 1;
 
@@ -76,6 +72,14 @@ final class QuotedSpan
                 // A doubled delimiter is one escaped character, not a close followed by an open.
                 if (($sql[$i + 1] ?? '') === $delimiter) {
                     $i += 2;
+
+                    continue;
+                }
+
+                $next = $escapeString ? self::nextPartOfLiteral($sql, $i + 1) : null;
+
+                if ($next !== null) {
+                    $i = $next;
 
                     continue;
                 }
@@ -99,11 +103,23 @@ final class QuotedSpan
     }
 
     /**
+     * The tag that opens a dollar-quoted string at $at for the server, or null where none does.
+     *
+     * A `$` right behind a letter, a digit, an underscore or another `$` belongs to the name in front of
+     * it, as in `audit$log$2024`. Only the reader of an engine that has such strings asks
+     * ({@see DriverCanonicalization::supportsDollarQuotedStrings()}).
+     */
+    public static function openingDollarTagAt(string $sql, int $at): ?string
+    {
+        $tag = self::dollarTagAt($sql, $at);
+
+        return $tag !== null && $at > 0 && preg_match('/[A-Za-z0-9_$\x80-\xff]/', $sql[$at - 1]) === 1 ? null : $tag;
+    }
+
+    /**
      * The tag of a dollar-quoted string that stands at $at, `$$` or `$name$`, or null where none does.
-     * A digit begins no tag, so `$1$` is none. Only the reader of an engine that has such strings asks
-     * ({@see DriverCanonicalization::supportsDollarQuotedStrings()}). To the server a `$` inside a name
-     * is a part of that name, so a reader that follows the server passes a name over whole, as
-     * {@see self::endOfOneAt()} does. The stages of the canonical form find a tag with a pattern of their own.
+     * A digit begins no tag, so `$1$` is none. What stands in front of it is not asked: PDO takes a tag in
+     * the middle of a name for one, and a reader that follows the server asks {@see self::openingDollarTagAt()}.
      */
     public static function dollarTagAt(string $sql, int $at): ?string
     {
@@ -158,6 +174,20 @@ final class QuotedSpan
         }
 
         return null;
+    }
+
+    /**
+     * One past the quote that goes on with the literal closed in front of $at, or null where none does.
+     *
+     * PostgreSQL makes one literal of two that only whitespace and `--` comments part, where a line ends
+     * between them, and reads the second part the way it reads the first. For a plain literal that changes
+     * nothing, so only the reader of an escape string asks.
+     */
+    private static function nextPartOfLiteral(string $sql, int $at): ?int
+    {
+        return preg_match('/\G(?:[ \t\f\x0B]|--[^\n\r]*+)*+[\n\r](?:[ \t\n\r\f\x0B]|--[^\n\r]*+[\n\r])*+\'/', $sql, $between, 0, $at) === 1
+            ? $at + strlen($between[0])
+            : null;
     }
 
     /**

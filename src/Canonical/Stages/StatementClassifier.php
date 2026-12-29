@@ -995,10 +995,10 @@ final readonly class StatementClassifier implements CanonicalizationStage
                 continue;
             }
 
-            if ($this->driver->supportsDollarQuotedStrings() && $char === '$' && preg_match('/\G\$\w*\$/', $sql, $matches, 0, $i) === 1) {
-                $tag = $matches[0];
-                $close = strpos($sql, $tag, $i + strlen($tag));
-                $i = $close === false ? $length : $close + strlen($tag);
+            $tag = $char === '$' && $this->driver->supportsDollarQuotedStrings() ? QuotedSpan::openingDollarTagAt($sql, $i) : null;
+
+            if ($tag !== null) {
+                $i = QuotedSpan::endOfDollarQuoted($sql, $i, $tag) ?? $length;
 
                 continue;
             }

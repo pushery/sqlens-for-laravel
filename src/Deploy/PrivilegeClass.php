@@ -106,4 +106,20 @@ enum PrivilegeClass: string
      * MySQL asks for `DROP`.
      */
     case Truncate = 'truncate';
+
+    /**
+     * Keeping a table in shape: rebuilding it or its indexes, or filling a materialized view again.
+     *
+     * Its own class because PostgreSQL grants it as `MAINTAIN`, apart from ownership. The table's owner holds
+     * it, another role can be given it, and the owner of its schema, who may drop the table, does not have it.
+     */
+    case Maintain = 'maintain';
+
+    /**
+     * Creating an object that belongs to the session alone.
+     *
+     * Its own class because the right is one on the DATABASE, `TEMPORARY` on PostgreSQL and
+     * `CREATE TEMPORARY TABLES` on MySQL. Such an object lands in no schema a role may or may not create in.
+     */
+    case Temporary = 'temporary';
 }

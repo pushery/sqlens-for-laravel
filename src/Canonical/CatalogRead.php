@@ -101,9 +101,10 @@ final readonly class CatalogRead
                 continue;
             }
 
-            if ($driver->supportsDollarQuotedStrings() && $sql[$i] === '$' && preg_match('/\G\$\w*\$/', $sql, $tag, 0, $i) === 1) {
-                $close = strpos($sql, $tag[0], $i + strlen($tag[0]));
-                $i = $close === false ? $length : $close + strlen($tag[0]);
+            $tag = $sql[$i] === '$' && $driver->supportsDollarQuotedStrings() ? QuotedSpan::openingDollarTagAt($sql, $i) : null;
+
+            if ($tag !== null) {
+                $i = QuotedSpan::endOfDollarQuoted($sql, $i, $tag) ?? $length;
 
                 continue;
             }

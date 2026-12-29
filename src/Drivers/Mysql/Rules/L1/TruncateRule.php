@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Pushery\SQLens\Drivers\Mysql\Rules\L1;
 
 use Override;
+use Pushery\SQLens\Canonical\RemovedPartition;
 use Pushery\SQLens\Canonical\StatementKind;
 use Pushery\SQLens\Canonical\StatementTarget;
+use Pushery\SQLens\Contracts\DerivesDowntimeClass;
 use Pushery\SQLens\Contracts\ProvidesRemediation;
 use Pushery\SQLens\Drivers\Mysql\DowntimeClass\MysqlDowntimeClassSource;
 use Pushery\SQLens\Drivers\Mysql\DowntimeClass\NonDdlImpact;
 use Pushery\SQLens\Drivers\Mysql\Rules\AbstractMysqlRule;
+use Pushery\SQLens\Engine\ResolvedServerVersion;
 use Pushery\SQLens\Findings\DowntimeClass;
+use Pushery\SQLens\Findings\DowntimeUndetermined;
 use Pushery\SQLens\Findings\RemediationPayload;
 use Pushery\SQLens\Levels\Level;
 use Pushery\SQLens\Remediation\NoSafeSequenceTemplate;
@@ -37,6 +41,12 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * protects them. It does not. That is why this is its own rule rather than a shared one with a
  * footnote: the difference is not an aside, it is the whole advice.
  *
+ * ## A part of a table is judged like the whole of it
+ *
+ * `ALTER TABLE … TRUNCATE PARTITION` and `ALTER TABLE … DROP PARTITION` delete every row of the partitions
+ * they name, with no predicate and with the same implicit commit ({@see RemovedPartition}). They leave the
+ * rest of the table alone, so the downtime class is derived for each statement.
+ *
  * ## What it does not re-decide
  *
  * The same-migration exception and the opt-in behavior follow the PostgreSQL rule exactly, because
@@ -45,7 +55,7 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * `#[SqlensAllowDestructive]` — which does not silence the finding, it turns it into a named,
  * visible suppression with its reason shown.
  */
-final class TruncateRule extends AbstractMysqlRule implements ProvidesRemediation
+final class TruncateRule extends AbstractMysqlRule implements DerivesDowntimeClass, ProvidesRemediation
 {
     private readonly MysqlDowntimeClassSource $downtimeClasses;
 
@@ -69,6 +79,9 @@ final class TruncateRule extends AbstractMysqlRule implements ProvidesRemediatio
      * that makes this rule its own — on MySQL `TRUNCATE` is DDL and causes an implicit commit, so
      * the rows are gone the instant it runs and no failure later in the same migration brings them
      * back. A reader given the PostgreSQL wording would believe a transaction protects them.
+     *
+     * The rows of a partition can go into a table of their own first, so those statements get a reason
+     * that says how.
      */
     public function remediationFor(MigrationStatementView $statement): ?RemediationPayload
     {
@@ -77,10 +90,12 @@ final class TruncateRule extends AbstractMysqlRule implements ProvidesRemediatio
         }
 
         return $this->template->payload(
-            'sqlens::messages.remediation.no_safe_sequence.truncate_mysql',
+            RemovedPartition::read($statement->canonical) instanceof RemovedPartition
+                ? 'sqlens::messages.remediation.no_safe_sequence.partition_rows_mysql'
+                : 'sqlens::messages.remediation.no_safe_sequence.truncate_mysql',
             'sqlens::messages.remediation.no_safe_sequence.verification',
             $this->id(),
-            $this->downtimeClass(),
+            $this->knownDowntimeClass($this->downtimeClassFor($statement)),
         );
     }
 
@@ -95,27 +110,44 @@ final class TruncateRule extends AbstractMysqlRule implements ProvidesRemediatio
     }
 
     /**
-     * From the non-DDL derivation, not from a literal here.
+     * From one of the two central derivations, not from a literal here.
      *
-     * `TRUNCATE` has no online-DDL matrix entry and never will — the matrix describes schema
+     * `TRUNCATE` on a table has no online-DDL matrix entry and never will — the matrix describes schema
      * changes, and this replaces a table's storage rather than altering its definition. That is
-     * exactly the case the second, equally central derivation exists for, so the class comes from
-     * there: {@see NonDdlImpact::StorageReplacement}, which is `rewrite`.
+     * exactly the case the second derivation exists for, so the class comes from there:
+     * {@see NonDdlImpact::StorageReplacement}, which is `rewrite`.
      *
      * `rewrite` rather than `online` even though MySQL's TRUNCATE is fast: the axis models what
      * happens to the TABLE, and a statement that discards every row is not something a caller
      * treating `rewrite` as "needs a window" is wrong to pause on.
+     *
+     * The matrix does describe both partition commands, so their class comes from it. A drop with
+     * `ALGORITHM=COPY` replaces the storage of the table and gets the class of that.
      */
-    #[Override]
-    public function downtimeClass(): DowntimeClass
+    public function downtimeClassFor(MigrationStatementView $statement): DowntimeClass|DowntimeUndetermined|null
     {
-        return $this->downtimeClasses->forNonDdl(NonDdlImpact::StorageReplacement);
+        if ($this->judge($statement) === null) {
+            return null;
+        }
+
+        $partition = RemovedPartition::read($statement->canonical);
+
+        if (! $partition instanceof RemovedPartition || $partition->copiesTheTable) {
+            return $this->downtimeClasses->forNonDdl(NonDdlImpact::StorageReplacement);
+        }
+
+        return $this->downtimeClasses->forCandidateOperations(
+            [$partition->command === 'DROP' ? 'drop_partition' : 'truncate_partition'],
+            $statement->serverVersion ?? ResolvedServerVersion::unresolvable(),
+        )->derived();
     }
 
     #[Override]
     protected function judge(MigrationStatementView $statement): ?string
     {
-        if (! $statement->is(StatementKind::TruncateTable)) {
+        $partition = RemovedPartition::read($statement->canonical);
+
+        if (! $partition instanceof RemovedPartition && ! $statement->is(StatementKind::TruncateTable)) {
             return null;
         }
 
@@ -125,6 +157,10 @@ final class TruncateRule extends AbstractMysqlRule implements ProvidesRemediatio
             return null;
         }
 
+        if ($partition instanceof RemovedPartition) {
+            return $this->partitionMessage($partition);
+        }
+
         return 'TRUNCATE in up() empties the table with no confirmation and no predicate to limit it — and on '
             .'MySQL there is no transaction to take it back. TRUNCATE is DDL here, so it causes an implicit '
             .'commit: the rows are gone the instant the statement runs, whatever fails later in the same '
@@ -132,5 +168,17 @@ final class TruncateRule extends AbstractMysqlRule implements ProvidesRemediatio
             .'emptied and the rows recoverable, take a backup first, or DELETE in bounded batches so the work is '
             .'reversible while it runs. If the loss is intended, annotate the migration with '
             .'#[SqlensAllowDestructive] and a reason — that does not hide the finding, it records who decided.';
+    }
+
+    private function partitionMessage(RemovedPartition $partition): string
+    {
+        return $partition->command.' PARTITION in up() deletes every row of the partitions it names'
+            .($partition->copiesTheTable ? ' that no other partition takes' : '')
+            .', with no confirmation and no predicate to limit it, and on MySQL there is no transaction to take it '
+            .'back. The statement is DDL, so it causes an implicit commit: the rows are gone the instant it runs, '
+            .'whatever fails later in the same migration, and down() cannot restore them. If somebody may still '
+            .'need the rows, swap the partition with an empty table of the same shape through EXCHANGE PARTITION '
+            .'first, or take a backup. If the loss is intended, annotate the migration with '
+            .'#[SqlensAllowDestructive] and a reason: that does not hide the finding, it records who decided.';
     }
 }

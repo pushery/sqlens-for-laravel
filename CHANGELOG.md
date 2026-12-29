@@ -2,6 +2,120 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.43.0] - 2026-12-29
+
+### 🐛 Fixed
+
+- **`sqlens:predeploy` no longer stops at a table a pending migration creates with raw SQL.** A migration that creates a table with `CREATE TABLE` in `DB::statement()` can be one the pre-scan keeps from running, and a later migration that changes the table then met one without a size. `DEPLOY.PREFLIGHT.DISK_HEADROOM` answered `object_statistics_unread` and the deploy stopped. Laravel's schema builder has no form for a partitioned table, so one is created this way. On PostgreSQL the check counts such a table as empty now, once the catalog shows it missing. The statement has to be a literal in `DB::statement()` or `DB::unprepared()` and has to name its columns. Where the statement is put together at run time, or fills the table from a query, the deploy still stops there.
+
+  **Upgrade:** nothing to do.
+
+- **`sqlens:postdeploy` takes the configured connection values out of its report, as `sqlens:predeploy` does.** A check that could not answer can quote the server, and a password or a URL in a sentence that no pattern knows stayed in the reason, in the `console`, `json`, `sarif` and `github` formats and on STDERR. The `agent` format took it out already. The reason still says which check could not answer and what it was doing, with `<redacted>` in place of the value. When the invalid-index check cannot read the running index builds, the message of each held finding quotes the server too, and it loses the values the same way. The findings and the debt account name every object as before.
+
+  **Upgrade:** nothing to do.
+
+- **`sqlens:postdeploy` no longer reports an index that is being built as broken on PostgreSQL.** An index is invalid while `CREATE INDEX CONCURRENTLY` or `REINDEX CONCURRENTLY` builds it, and the check was meant to hold such a finding back. It looked for the build in the activity reading, which never named a table, so an index under construction was reported as `fail` with the advice to run `DROP INDEX CONCURRENTLY`. It reads `pg_stat_progress_create_index` now and judges each invalid index by the builds on its table. With a build there, or with one whose table the role may not see, the finding is `undetermined` in the list of findings too and advises no drop. `sqlens:predeploy` is unchanged and cannot tell the two apart.
+
+  **Upgrade:** a deploy script that read exit code `1` while such a build ran reads `3` now, unless something else fails. Run `sqlens:postdeploy` again once the build has finished. Where the finding says that the build hides its table, grant the role `pg_read_all_stats`.
+
+- **`PG.L7.INDEX_INVALID` no longer reports the index of a table as a leftover while `REINDEX TABLE CONCURRENTLY` rebuilds it.** The command rebuilds the index of the TOAST table in the same run, and PostgreSQL names that table while the command is there. `sqlens:audit` then saw no build on the table itself and reported its transient index as left behind. A build on a TOAST table counts for the table it belongs to now, and the finding is `undetermined` with the reason `index_build_in_progress`.
+
+  **Upgrade:** nothing to do. Run the audit again once the rebuild has finished.
+
+- **A level, a budget and a server version that PHP hands over as an integer reach the run.** `Artisan::call('sqlens:lint', ['--level' => 4])` hands the level over as an integer, and the commands read only text: `sqlens:lint` and `sqlens:audit` ran at the configured level and did not say so, so the report looked like the one that was asked for. `--budget` of the two deploy commands and `--assume-server-version` had the same gap. An integer now reads like its digits. A value of any other type, such as a float, ends the command as a misconfiguration that names the type.
+
+  **Upgrade:** nothing to do for a command line. A call from PHP that passes one of these options as an integer now runs with that value, so it can report findings it left out before. Pass a server version as text, since `8.10` written as a float is `8.1`.
+
+- **The deploy preflight looks at every table a `TRUNCATE … CASCADE` locks on PostgreSQL.** `CASCADE` empties each table that references an emptied one, over any number of steps, and takes `ACCESS EXCLUSIVE` on it. `DEPLOY.PREFLIGHT.LOCK_BLOCKER` and `DEPLOY.PREFLIGHT.FREEZE_HORIZON` read the tables the statement names and no other, so the deploy waited behind a long transaction on a referencing table that neither had reported. Both ask the catalog for those tables now, and the finding says how the lock gets there. Laravel's `truncate()` writes `CASCADE` on PostgreSQL by default.
+
+  **Upgrade:** nothing to do. A deploy that would have waited behind such a transaction stops before it starts.
+
+- **The deploy preflight sees a session in front of an index build, a trigger, a policy and a rule on PostgreSQL.** `CREATE INDEX` without `CONCURRENTLY`, which Laravel's `$table->index()` writes, takes `SHARE` on its table. It waits behind a transaction that wrote there, and every later write waits behind the index. `DEPLOY.PREFLIGHT.LOCK_BLOCKER` passed over that statement and over the ones about a trigger, a policy or a rule, which lock their table as well. It reports a session in front of each of them now. One that only reads the table is in the way of neither a `CREATE INDEX` nor a `CREATE TRIGGER`, so it is not reported there. `DEPLOY.PREFLIGHT.FREEZE_HORIZON` reads the clocks of the table of a trigger, a policy or a rule too. `PG.L3.MISSING_LOCK_TIMEOUT` and `PG.L3.MISSING_STATEMENT_TIMEOUT` leave a trigger on a table of the same migration alone where its quoted name holds the word `on`. A table the migration writes with its schema in one statement and without it in another is judged by the stronger of its two locks, so the way it is written no longer changes whether a session is reported. A session in the way on several tables of one deploy is reported on the one with the strongest lock, where it was the first by name before.
+
+  **Upgrade:** nothing to do. A deploy that would have waited behind such a transaction stops before it starts.
+
+- **A line comment at the end of a statement no longer takes its semicolon when Squawk reads it.** SQLens hands Squawk the statements of a migration as one document and ends each with a semicolon. Behind a comment such as `-- for the import` the semicolon was a part of the comment, so Squawk read the statement and the next one as a single broken one, and its findings on both were lost. The semicolon stands on a line of its own there now.
+
+  **Upgrade:** nothing to do. A migration with such a comment can report findings of Squawk that were missing until now.
+
+- **A value behind a comment that a carriage return ends stays out of the guard's log on PostgreSQL.** The log shows a statement with the length of each literal in place of its text. PostgreSQL ends a line comment at a carriage return as well as at a line feed, and the log read on to the line feed. An apostrophe in such a comment then paired up with the first quote of the value behind it, and the value was logged as it was. Only a statement with a carriage return that no line feed follows could do that.
+
+  **Upgrade:** nothing to do.
+
+- **A `REPLACE` no longer makes its whole MySQL migration undetermined (canonical form version 13).** The statement had no kind, so no rule judged a migration with a `REPLACE INTO`, and the deploy preflight stopped at `CAP.L0.UNDETERMINED_CAPTURE`. It is a data write now, like an `INSERT`: the deploy preflight asks for `INSERT` and `DELETE` on its table, and `MY.L7.UNBATCHED_MASS_DML` reports one that takes its rows from an unbounded `SELECT`. That rule reports an `INSERT IGNORE` that does so as well now, which is what `insertOrIgnoreUsing()` sends.
+
+  **Upgrade:** nothing to do where no MySQL migration holds the word `replace` in small letters. The canonical form writes it in capitals now, so a finding on a statement that calls the function `replace()` or runs `create or replace` reports as new once. Accept it again or regenerate the baseline.
+
+- **A call that sends nothing but comments no longer leaves a MySQL migration undetermined.** A `DB::statement('-- nothing to do yet')` or a file of comments alone in `DB::unprepared()` runs nothing, and MySQL takes it without an error. SQLens found no statement in it and gave up on the whole migration. It passes over such a call now and judges the statements beside it. On PostgreSQL the call fails, so there the migration stays undetermined.
+
+  **Upgrade:** nothing to do. A MySQL migration that was undetermined for such a call is judged now and can report findings for the first time.
+
+- **A MySQL partition is read as a partition, and dropping or emptying one is reported for the rows it deletes (canonical form version 13).** `ALTER TABLE … DROP PARTITION` was read as a dropped column called `partition`, so `MY.L1.DROP_COLUMN` and `MY.L4.DROP_WITHOUT_DEPLOY_WINDOW` reported a column that does not exist, and `ADD PARTITION` was read as an added one. `TRUNCATE PARTITION` deletes rows just the same, and no rule said so. `MY.L1.TRUNCATE` reports both commands now, says which rows are lost, and takes their downtime class from the online DDL matrix. Because that class depends on the statement, the entry of the rule in the shipped registry names no fixed `downtime_class` any more, so 68 entries carry one, split 45 online, 20 blocking and 3 rewrite. Each finding of the rule still carries a class, `rewrite` for a `TRUNCATE` of a table, or the reason why none could be determined. `DEPLOY.PREFLIGHT.DISK_HEADROOM` asks for no free space for either of them, because they give space back.
+
+  **Upgrade:** a migration that drops or empties a partition on purpose says so with `#[SqlensAllowDestructive]` and a reason. A baseline entry of the two column rules for a `DROP PARTITION` is stale. The canonical form writes the word in capitals now, so a finding on another statement that holds `partition` in small letters reports as new once. Accept it again or regenerate the baseline.
+
+- **`SEC.PRIV.RUNTIME_DDL` prints a `REVOKE` that leaves the application its access, and counts what the runtime role owns through a membership.** The statement took every privilege of the grant. For a role with `USAGE` and `CREATE` on its schema it revoked the `USAGE` as well, and with it the way to every table there. It names only the privileges that change the schema now, on PostgreSQL and on MySQL. A runtime role that is a member of the role that owns the tables may alter and drop them, and the rule said nothing about it. What the runtime role owns is one finding now, with its tables and its schemas counted. As soon as somebody was granted anything on a table or a schema, the rule reported the owner's own rights there as a grant, once for each object and with a `REVOKE` that an owner can undo.
+
+  **Upgrade:** a runtime role that is a member of the role that owns the tables gets a finding it did not have. End the membership and grant the runtime role what the application needs. A baseline entry of the rule for the runtime role's own rights on a table or a schema it owns is stale, because the finding about the role covers it.
+
+- **`SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH` sees the owner of a schema before anybody was granted anything on it.** PostgreSQL keeps no list of rights for a schema until its first `GRANT`, and the owner may create objects there all the same. The rule took the missing list for nobody, so a `SECURITY DEFINER` routine passed with a schema of another role in its search path, and was reported as soon as somebody was granted anything on that schema. `SEC.PRIV.RUNTIME_DDL` counts such a schema among what the runtime role owns.
+
+  **Upgrade:** a routine that names the schema of another role gets a finding it did not have, and so does a runtime role that owns a schema and no table. For the routine, name schemas only its owner may write to. For the runtime role, give the schema to the role that deploys.
+
+- **`SEC.PRIV.RUNTIME_DDL` reports a runtime role that owns the database.** Since PostgreSQL 15 the schema `public` of a new database belongs to `pg_database_owner`, whose only member is the owner of the database, and PostgreSQL lists that membership nowhere. A runtime role that owned the database could create objects in `public`, and the rule said nothing unless the role owned tables as well. The finding names `pg_database_owner` as the way. A table that belongs to `pg_database_owner` counts as the connecting account's own in the rules about row-level security, where that account owns the database.
+
+  **Upgrade:** the finding is new where the requests and the migrations use two accounts and the first of them owns the database. Give the database to the account that deploys, with `ALTER DATABASE … OWNER TO …`. Where one account does both, nothing changes.
+
+- **The example of a dropped column on MySQL is one a migration can run.** `explain_rule` answered `MY.L1.DROP_COLUMN` with `$table->dropColumn('legacy_ref');` and without the `Schema::table()` around it. It shows the whole call now, as the rule page does. The note on false positives of `GEN.L3.DML_ON_SCHEMA_CHANGED_TABLE` says that the rule stays silent on MySQL, and names `MY.L3.MIXED_DDL_DML_NOT_ATOMIC` as the one that reports such a migration there.
+
+- **`SEC.PRIV.ROUTINE_DEFINER_UNSAFE_PATH` reports no schema that only a superuser can write to.** A superuser may create objects in every schema and act as every role, so a `SECURITY DEFINER` routine that looks a name up where a superuser could have placed one gives nothing away. The rule counted a superuser like any other role once it stood in the list of rights of the schema, or owned the database `public` is in. A baseline entry for such a routine is stale.
+
+- **A PostgreSQL name with dollar signs in it no longer leaves its migration undetermined.** PostgreSQL allows a `$` behind the first character of a name, so `audit$log$x` is an ordinary table. The reading of a statement took `$log$` for the start of a dollar-quoted string and found no end, so `lint` judged nothing in that migration. In one batch, two such names with the same letters between their dollar signs made one statement of everything between them. `sqlens:format` took a dollar-quoted body for SQL to lay out where its tag holds a letter outside ASCII, as in `$año$`. It is a body like any other now.
+
+  **Upgrade:** nothing to do where no table or column carries such a name. A migration that names one is judged now and can report findings for the first time.
+
+- **A PostgreSQL escape string that goes on in the next line is read to its end.** PostgreSQL makes one string of two that a line end parts, and a backslash escapes in the second part as in the first, so `E'a'` with `'it\'s'` in the line below it is one value. The reading of a statement took the second part for a plain string that ends at its `\'`, and the text behind it for SQL. A migration with such a value was undetermined, or judged by the words of the value, and the log of the runtime guard showed them. `sqlens:format` could write one of them in capitals, which changes the value. Such a string is one value now, and the formatter keeps it as it is written. `QueryPatterns::of()` counts it as one value as well, so the fingerprint of such a statement is a new one.
+
+  **Upgrade:** nothing to do where no statement carries such a string. A migration with one is judged now and can report findings for the first time. The canonical form keeps the line end between the two parts, so a finding on such a statement reports as new once. Accept it again or regenerate the baseline.
+
+- **The deploy preflight asks for `USAGE` on the schemas a migration names objects in.** On PostgreSQL a role can own a table and be refused every statement about it, because the server looks no name up in a schema without that right. `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` asked about the object and about `CREATE` on its schema, so such a role passed, and the migration stopped with `permission denied for schema`. The check names the missing right once for each schema now, with the `GRANT USAGE ON SCHEMA` that cures it. A bare name counts where the role may use none of the schemas on the search path that hold it.
+
+  **Upgrade:** nothing to do where the role that runs the migrations may use its schemas. Where it may not, the finding carries the grant.
+
+- **The deploy preflight asks for the rights on partitions and on tables that inherit from a named one.** A new, changed or dropped column of a partitioned table changes in every partition, and PostgreSQL asks for the owner of each. An index is built on every partition, in the schema that one is in, and a row trigger is put on every partition. `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` and `DEPLOY.CONTEXT.GRANT.OWNERSHIP_MISSING` looked at the table the migration names, so a role that owned that one alone passed, and the migration stopped with `must be owner of table` and the name of a partition. They ask about every table below it now, and the finding names the ones the right is missing on. `CREATE INDEX … ON ONLY` is read as an index on its table, where `ONLY` counted as the name of the table before. `ALTER TRIGGER … RENAME TO` asks for the owner of its table, where the check left it unanswered before.
+
+  **Upgrade:** nothing to do where one role owns a table and everything below it. Where a partition belongs to another role, such as one an import created, the finding names it with the statement that hands it over.
+
+- **The deploy preflight answers for schemas, types, sequences, views and temporary tables on PostgreSQL.** `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` had no question for creating a schema, a sequence, a domain, an aggregate, a publication, a temporary or an unlogged table, or a table with `SELECT … INTO`, for changing a schema, a sequence, a view, a materialized view, a type or a domain, for dropping a sequence, a type or a domain, for a rule, for a comment on a schema, a view, a materialized view, a sequence, an index, a type, a domain, a routine, a constraint, a trigger, a policy or a rule, and for `REFRESH MATERIALIZED VIEW`, `REINDEX` of a table or an index, `CLUSTER` of a table, `VACUUM` and `ANALYZE`. A deploy with one of these ended `undetermined`, whatever its role may do. The check answers for them now, and a finding carries the grant or the change of owner that helps. For a temporary view it asked for `CREATE` in a schema, where PostgreSQL asks for `TEMPORARY` on the database, as it does for a temporary table. A `CREATE MATERIALIZED VIEW IF NOT EXISTS` and a `CREATE TABLE IF NOT EXISTS … AS` are asked about `CREATE` only where there is no such object yet. What the later statements of a run do in a schema the run creates and keeps, or with its own temporary table, needs no right of its own and is left out. What the run gives to another role, with `AUTHORIZATION` or `OWNER TO`, is not its own: the statements before such a hand-over are asked about as usual, and where one that needs a right comes after it, the check leaves the run open. Changing the owner of an object with another name does not count after a sequence, a view, a materialized view, a type or a domain was handed over. After a table or a routine was handed over, only the statements the check had no question for before leave the run open. A pending migration that could not be captured may run after any hand-over, so a schema, a sequence, a view, a materialized view, a type or a domain that is given away stays open then.
+
+  **Upgrade:** a deploy that waives `privilege_check_incomplete` for one of these statements should run the check once without the waiver. Where the role lacks the right, the check fails now instead of leaving the question open, and a waiver does not cover that. Where a question stays open, the finding names the object and the reason, and the waiver is still needed.
+
+- **The deploy preflight answers for views, triggers, routines, events and databases on MySQL.** `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` had no question for a statement that creates, changes or drops one of these, for one that creates or drops a temporary table, nor for `ANALYZE TABLE` and `OPTIMIZE TABLE`. A deploy with one of them ended `undetermined`, whatever its user may do. The check asks about each of them now, and a finding carries the grant that helps. It asks the server which table a dropped trigger is on, and it counts a right on a single routine, which MySQL gives to whoever creates one. Creating a temporary table takes `CREATE TEMPORARY TABLES` on the database, and dropping one takes nothing. A plain `SELECT`, as Laravel records it from a migration that walks its rows, no longer leaves the question open.
+
+  **Upgrade:** a deploy that waives `privilege_check_incomplete` for one of these statements should run the check once without the waiver. Where the user lacks the right, the check fails now instead of leaving the question open, and a waiver does not cover that. Where a question stays open, the finding names the object and the reason, and the waiver is still needed.
+
+- **The deploy preflight reports a trigger or a function that MySQL takes from `SUPER` alone.** While the server writes a binary log and `log_bin_trust_function_creators` is off, as both come, it answers any other account with error 1419, and the deploy stopped there with half of its migrations applied. `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` reads both settings and names the setting to change.
+
+  **Upgrade:** nothing to do. A deploy that would have stopped at such a statement stops before it starts.
+
+- **The deploy preflight sees a session that holds a single partition.** A change of a partitioned table locks its partitions as well, and a change of a table others inherit from locks those. `DEPLOY.PREFLIGHT.LOCK_BLOCKER` looked at the table the migration names, so an import that writes one partition by its own name went unreported, and the deploy waited behind it. The check asks the catalog for the tables below now, and leaves them out where the statement stays on the named one, as with `ONLY` or a new name. It looks at the table that `ATTACH PARTITION` and `DETACH PARTITION` name as well, which they lock with its partitions. A change of a planner setting with `SET STATISTICS` no longer counts as one that readers and writers wait behind.
+
+  **Upgrade:** nothing to do. A deploy that would have waited behind such a session stops before it starts.
+
+- **The deploy preflight reads the table of a trigger behind a quoted column name.** `CREATE TRIGGER … UPDATE OF "x on y" ON orders` was read as a trigger on the table `y`, because the first `on` of the statement was taken for the clause that names the table. `DEPLOY.PREFLIGHT.MISSING_PRIVILEGE` asked about that table, so a role without `TRIGGER` on `orders` could pass.
+
+  **Upgrade:** nothing to do.
+
+- **A crash of Squawk no longer ends the whole run.** A tool that a signal ended, such as a segmentation fault, ended `sqlens:lint` with an exception. There was no report, and the exit code was the one of a finding. The migration it crashed on is reported as not measured now, with the signal, and every other migration is still sent. `sqlens:audit` reads a crash of `postgrestools` the same way. `sqlens:format` reports one of its external formatters as `format_tool_crashed`.
+
+  **Upgrade:** nothing to do. Where `strict_undetermined` is on, such a run ends with exit code `3` instead of `1`.
+
+- **A finding about Squawk itself links a page that exists.** The finding that Squawk contributed nothing for a migration, and the one about a rule of Squawk this release does not know, linked a page the documentation never had. Both link the list of Squawk's rules now.
+
+- **A change to a table in a schema no longer leaves its migration undetermined.** Laravel writes a comment on the column beside every `->change()` and `->comment()` on PostgreSQL, and for a table such as `audit.logs` it names the column with both in front, as `"audit"."logs"."name"`. A name of three parts was refused wherever it stood, so no rule judged such a migration, and the deploy preflight stopped at `CAP.L0.UNDETERMINED_CAPTURE`. A condition such as `where audit.logs.id = 1` did the same on both engines. A table with more than a schema in front of it is still refused.
+
+  **Upgrade:** nothing to do where no migration names a column this way. One that does is judged now and can report findings for the first time.
+
 ## [0.42.0] - 2026-12-24
 
 ### ✨ Added
@@ -2087,7 +2201,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.42.0...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.2...v0.42.0
 [0.41.2]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.0...v0.41.1

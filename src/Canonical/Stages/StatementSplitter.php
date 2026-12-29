@@ -172,14 +172,15 @@ final class StatementSplitter
                 continue;
             }
 
-            if ($driver->supportsDollarQuotedStrings() && $char === '$' && preg_match('/\G\$\w*\$/', $batch, $matches, 0, $i) === 1) {
-                $tag = $matches[0];
-                $close = strpos($batch, $tag, $i + strlen($tag));
-                if ($close === false) {
+            $tag = $char === '$' && $driver->supportsDollarQuotedStrings() ? QuotedSpan::openingDollarTagAt($batch, $i) : null;
+
+            if ($tag !== null) {
+                $end = QuotedSpan::endOfDollarQuoted($batch, $i, $tag);
+
+                if ($end === null) {
                     return CanonicalizationFailure::unterminatedLiteral('dollar-quoted string', $i);
                 }
 
-                $end = $close + strlen($tag);
                 $current .= substr($batch, $i, $end - $i);
                 $hasSql = true;
                 $i = $end;

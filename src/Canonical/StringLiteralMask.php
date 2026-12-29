@@ -83,6 +83,7 @@ final class StringLiteralMask
         private readonly bool $backslashEscapes,
         private readonly string $identifierQuote,
         private readonly array $lineComments,
+        private readonly string $lineEnds,
         private readonly bool $blockComments,
         private readonly bool $nestedComments,
         private readonly bool $dollarQuotes,
@@ -102,6 +103,7 @@ final class StringLiteralMask
             $driver->usesBackslashStringEscapes(),
             $driver->quotingCharacter(),
             array_values(array_filter($driver->commentSyntaxes(), static fn (string $marker): bool => $marker !== '/*')),
+            CommentScan::lineEndsOf($driver),
             in_array('/*', $driver->commentSyntaxes(), true),
             $driver->nestsBlockComments(),
             $driver->supportsDollarQuotedStrings(),
@@ -159,8 +161,7 @@ final class StringLiteralMask
             $lineComment = ScanAt::firstOf($sql, $i, $this->lineComments);
 
             if ($lineComment !== null) {
-                $newline = strpos($sql, "\n", $i);
-                $end = $newline === false ? $length : $newline;
+                $end = $i + strcspn($sql, $this->lineEnds, $i);
                 // Never past the line's end: an opener may carry the newline itself (MySQL's `--`
                 // before a line break), and the line break belongs to the text after the comment.
                 $from = min($i + strlen($lineComment), $end);
@@ -178,12 +179,13 @@ final class StringLiteralMask
                 continue;
             }
 
-            if ($this->dollarQuotes && $char === '$' && preg_match('/\G\$\w*\$/', $sql, $tag, 0, $i) === 1) {
-                $open = $tag[0];
-                $from = $i + strlen($open);
-                $close = strpos($sql, $open, $from);
-                $out .= $open.$this->shape(substr($sql, $from, ($close === false ? $length : $close) - $from)).($close === false ? '' : $open);
-                $i = $close === false ? $length : $close + strlen($open);
+            $tag = $this->dollarQuotes ? QuotedSpan::openingDollarTagAt($sql, $i) : null;
+
+            if ($tag !== null) {
+                $from = $i + strlen($tag);
+                $end = QuotedSpan::endOfDollarQuoted($sql, $i, $tag);
+                $out .= $tag.$this->shape(substr($sql, $from, ($end === null ? $length : $end - strlen($tag)) - $from)).($end === null ? '' : $tag);
+                $i = $end ?? $length;
 
                 continue;
             }

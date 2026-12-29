@@ -30,6 +30,10 @@ interface FurtherPrivileges
      * of the statement stands for. They take the place of those, and an empty list means that there is no
      * right to ask about.
      *
+     * The list may also hold {@see PrivilegeRequirement::nameLetGo()}, which is no right: it says that the statement
+     * drops an object of the session, so that its name is free again. {@see RequiredPrivileges} reads it and never
+     * returns it.
+     *
      * @return list<PrivilegeRequirement>|null `null` where the kind of the statement is right
      */
     public function ownRequirementsOf(CapturedStatement $statement): ?array;

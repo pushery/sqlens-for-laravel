@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushery\SQLens\Deploy\Checks;
 
+use Pushery\SQLens\Canonical\RemovedPartition;
 use Pushery\SQLens\Canonical\StatementAction;
 use Pushery\SQLens\Canonical\StatementKind;
 use Pushery\SQLens\Catalog\Statistics\Estimate;
@@ -364,6 +365,14 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
         $targets = [];
 
         foreach ($context->pending->statements as $statement) {
+            // A partition that is dropped or emptied gives its space back, unless the server copies the
+            // table to drop it.
+            $partition = RemovedPartition::read($statement->judgedSql() ?? '');
+
+            if ($partition instanceof RemovedPartition && ! $partition->copiesTheTable) {
+                continue;
+            }
+
             // Every action: a `MODIFY` behind a `DROP INDEX` rebuilds the table as one alone does, and
             // the statement's own kind is only its first action's.
             $kinds = [$statement->statementKind, ...array_map(static fn (StatementAction $action): StatementKind => $action->kind, $statement->actions)];

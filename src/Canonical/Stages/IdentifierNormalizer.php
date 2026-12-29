@@ -31,12 +31,16 @@ use Pushery\SQLens\Subjects\SubjectContext;
  * keywords are known. Whitespace inside a string literal, dollar-quoted body,
  * comment or the identifier itself is never mistaken for an identifier position.
  *
- * Three-valued: an unterminated or malformed quote, an over-qualified reference
- * (`a.b.c`), or a driver with no identifier quote abort with a named
- * CanonicalizationFailure that the pipeline propagates — never a silent, wrong
- * rewrite. The literal/comment/dollar-quote scanning mirrors the sibling stages; a
- * shared lexer is a later refactor kept out to keep each stage independently
- * correct.
+ * A reference may have any number of parts here, because this stage does not know
+ * what it names: a column can stand behind its schema and its table, as in
+ * `comment on column audit.logs.name`. Where a name has to be an object in a schema,
+ * the stage that reads it as one holds the limit of two.
+ *
+ * Three-valued: an unterminated or malformed quote or a driver with no identifier
+ * quote abort with a named CanonicalizationFailure that the pipeline propagates —
+ * never a silent, wrong rewrite. The literal/comment/dollar-quote scanning mirrors the
+ * sibling stages; a shared lexer is a later refactor kept out to keep each stage
+ * independently correct.
  */
 final readonly class IdentifierNormalizer implements CanonicalizationStage
 {
@@ -90,10 +94,10 @@ final readonly class IdentifierNormalizer implements CanonicalizationStage
                 continue;
             }
 
-            if ($this->driver->supportsDollarQuotedStrings() && $char === '$' && preg_match('/\G\$\w*\$/', $sql, $matches, 0, $i) === 1) {
-                $tag = $matches[0];
-                $close = strpos($sql, $tag, $i + strlen($tag));
-                $end = $close === false ? $length : $close + strlen($tag);
+            $tag = $char === '$' && $this->driver->supportsDollarQuotedStrings() ? QuotedSpan::openingDollarTagAt($sql, $i) : null;
+
+            if ($tag !== null) {
+                $end = QuotedSpan::endOfDollarQuoted($sql, $i, $tag) ?? $length;
                 $out .= substr($sql, $i, $end - $i);
                 $i = $end;
 
@@ -112,12 +116,12 @@ final readonly class IdentifierNormalizer implements CanonicalizationStage
             // A quoted identifier, or a bare word that qualifies the part after a dot.
             if ($char === $quote || $this->startsQualifiedChain($sql, $i, $quote)) {
                 $end = $this->chainExtent($sql, $i, $quote);
-                $identifier = Identifier::parse(substr($sql, $i, $end - $i), $this->driver);
-                if ($identifier instanceof CanonicalizationFailure) {
-                    return $identifier;
+                $reference = Identifier::canonicalReference(substr($sql, $i, $end - $i), $this->driver);
+                if ($reference instanceof CanonicalizationFailure) {
+                    return $reference;
                 }
 
-                $out .= $identifier->canonical();
+                $out .= $reference;
                 $i = $end;
 
                 continue;
@@ -166,7 +170,7 @@ final readonly class IdentifierNormalizer implements CanonicalizationStage
             if ($sql[$j] === $quote) {
                 $close = QuotedSpan::endOfQuotedIdentifier($sql, $j, $quote);
                 if ($close === null) {
-                    return $length; // unterminated — Identifier::parse names the failure
+                    return $length; // unterminated — Identifier::canonicalReference names the failure
                 }
 
                 $j = $close;

@@ -27,20 +27,22 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  *   authorization it switched to: each returns to what the session started with, which any role
  *   may. For one parameter it asks what a `SET` of that parameter asks.
  * - `COMMENT ON TABLE` and `COMMENT ON COLUMN` need ownership of the table. Laravel writes one beside
- *   every `->change()`, next to the `ALTER TABLE` that needs the same ownership.
+ *   every `->change()`, next to the `ALTER TABLE` that needs the same ownership. `COMMENT ON FUNCTION`,
+ *   `PROCEDURE`, `ROUTINE` and `AGGREGATE` need that of the routine.
  * - `CREATE POLICY`, `ALTER POLICY` and `DROP POLICY` need ownership of the table they name.
  * - `ALTER INDEX` needs ownership of the index, which belongs to the owner of its table. The same
  *   answer covers `SET TABLESPACE`, `SET (…)`, the statistics of a column and `ATTACH PARTITION`.
  *   `RENAME TO`, which Laravel's `renameIndex()` writes, puts a new name into the schema of the index
  *   and needs `CREATE` on it as well. `ALTER INDEX ALL IN TABLESPACE` names no index and stays
  *   unanswered.
- * - `CREATE FUNCTION`, `CREATE PROCEDURE`, `CREATE VIEW`, `CREATE MATERIALIZED VIEW` and `CREATE TYPE`
- *   need `CREATE` on the schema the object lands in. With `OR REPLACE`, a routine or a view that is
+ * - `CREATE FUNCTION`, `CREATE PROCEDURE`, `CREATE AGGREGATE`, `CREATE VIEW`, `CREATE MATERIALIZED VIEW` and
+ *   `CREATE TYPE` need `CREATE` on the schema the object lands in. With `OR REPLACE`, a routine or a view that is
  *   there already needs its ownership as well. A routine is told from its namesakes by its argument
  *   types, so one whose list holds a type this reading does not follow, `orders.id%TYPE` for one, is
  *   asked for `CREATE` alone.
  * - `CREATE TRIGGER` needs the `TRIGGER` privilege on the table it is put on, which the table's owner
- *   holds and another role can be given. `DROP TRIGGER` needs ownership of that table.
+ *   holds and another role can be given. `DROP TRIGGER` needs ownership of that table, and so does the
+ *   `RENAME TO` of an `ALTER TRIGGER`.
  * - `DROP FUNCTION`, `DROP PROCEDURE` and `DROP ROUTINE` need ownership of each routine they name, with
  *   its argument types where the statement gives them, or of the schema it is in. `DROP VIEW` and
  *   `DROP MATERIALIZED VIEW` need the same for each view.
@@ -53,8 +55,9 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  *   unanswered.
  * - A plain `SELECT` reads and changes no structure, so it needs nothing this check asks about:
  *   Laravel writes one into the capture of a migration that reads rows, chunks through them or
- *   looks a routine up. A `SELECT` that creates a table with `INTO`, takes a row lock, or calls a
- *   function that writes a sequence or reaches outside the database stays unanswered.
+ *   looks a routine up. A `SELECT` that takes a row lock, or calls a function that writes a sequence
+ *   or reaches outside the database, stays unanswered. One that creates a table with `INTO` and does
+ *   neither of those is answered by {@see PgsqlObjectPrivileges}.
  * - `CREATE EXTENSION` is asked of the database: a trusted extension needs `CREATE` on it, any other
  *   one a superuser, and one that is installed already needs nothing.
  * - `GRANT` and `REVOKE` stay unanswered: ownership of the object or the grant option on it lets a
@@ -62,6 +65,9 @@ use Pushery\SQLens\Subjects\SchemaObjectType;
  * - A `DO` block stays unanswered, with what to do about it: what it needs depends on the code it
  *   runs, which no reading of the statement can tell. Its migration can answer it with
  *   `#[DoBlockPrivilege]`, which {@see RequiredPrivileges} puts in its place.
+ *
+ * {@see PgsqlObjectPrivileges} knows the statements about a schema, a sequence and a type, and the ones whose
+ * object belongs to the session alone.
  */
 final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
 {
@@ -106,6 +112,11 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
         .'(?<type>(?:'.self::LONG_TYPE.'|(?!(?:'.self::MODE.'|ARRAY|DEFAULT|SETOF)\b)'.self::WORD.'(?:\s*\.\s*'.self::WORD.')*)'
         .'(?:\s*\([^()"]*\))?(?:\s*\[\s*\d*\s*\])*)'
         .'\s*(?:(?:\bDEFAULT\b|=)[^$]*)?$/isD';
+
+    /** What a `SELECT` can hold that takes a row lock, writes a sequence or reaches outside the database, as a pattern. */
+    public const string PAST_A_READ = '\bFOR\s+(?:NO\s+KEY\s+)?UPDATE\b|\bFOR\s+(?:KEY\s+)?SHARE\b'
+        .'|\b(?:setval|nextval|lo_\w+|pg_read_\w+|pg_ls_\w+|pg_file_\w+|dblink\w*|pg_terminate_backend'
+        .'|pg_cancel_backend|pg_reload_conf|pg_switch_wal|pg_create_\w+|pg_drop_\w+)\s*\(';
 
     /** One value of a parameter or of an attribute, once the literals of the statement are blanked. */
     private const string VALUE = '(?:E?\'\'|"(?:[^"]|"")*"|[+-]?[\w.]++)';
@@ -201,6 +212,10 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
             return $this->ownershipOf($this->withoutLastPart($comment[1]));
         }
 
+        if (preg_match('/^COMMENT\s+ON\s+(?:FUNCTION|PROCEDURE|ROUTINE|AGGREGATE)\s+('.self::NAME.')\s*(?:'.self::ARGUMENTS.')?\s+IS\b/i', $sql, $comment) === 1) {
+            return $this->ownershipOfRoutine($comment[1], $comment['arguments'] ?? '');
+        }
+
         if (preg_match('/^(?:CREATE|ALTER|DROP)\s+POLICY\s+(?:IF\s+EXISTS\s+)?(?:"(?:[^"]|"")*"|[^\s"]+)\s+ON\s+('.self::NAME.')/i', $sql, $policy) === 1) {
             return $this->ownershipOf($policy[1]);
         }
@@ -211,16 +226,15 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
 
         // A routine, a view or a type lands in a schema, and creating one needs CREATE on it. An
         // argument list or a column list ends the name, since a name holds no parenthesis.
-        if (preg_match('/^CREATE\s+(OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+('.self::NAME.')(.*)$/isD', $sql, $routine) === 1) {
+        if (preg_match('/^CREATE\s+(OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE|AGGREGATE)\s+('.self::NAME.')(.*)$/isD', $sql, $routine) === 1) {
             return $this->creationOfRoutine($routine[2], $routine[3], $routine[1] !== '');
         }
 
-        // A temporary view lands in a schema of the session, where it replaces no view of another role.
-        if (preg_match('/^CREATE\s+(OR\s+REPLACE\s+)?((?:TEMP|TEMPORARY)\s+)?(?:RECURSIVE\s+)?VIEW\s+('.self::NAME.')/i', $sql, $view) === 1) {
-            return $this->creationOf($view[3], SchemaObjectType::View, $view[1] !== '' && $view[2] === '');
+        if (preg_match('/^CREATE\s+(OR\s+REPLACE\s+)?(?:RECURSIVE\s+)?VIEW\s+('.self::NAME.')/i', $sql, $view) === 1) {
+            return $this->creationOf($view[2], SchemaObjectType::View, $view[1] !== '');
         }
 
-        if (preg_match('/^CREATE\s+MATERIALIZED\s+VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?('.self::NAME.')/i', $sql, $view) === 1) {
+        if (preg_match('/^CREATE\s+MATERIALIZED\s+VIEW\s+('.self::NAME.')/i', $sql, $view) === 1) {
             return $this->creationOf($view[1], SchemaObjectType::MaterializedView);
         }
 
@@ -229,12 +243,18 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
         }
 
         // The events and their columns stand between the trigger's name and the table, and the
-        // first `ON` after the name is the one that names the table.
-        if (preg_match('/^CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+(?:"(?:[^"]|"")*"|[^\s"]+)\s+.*?\bON\s+('.self::NAME.')/is', $sql, $trigger) === 1) {
+        // first `ON` after the name is the one that names the table. A name in quotes is passed over
+        // whole, because a column may be called "x on y".
+        if (preg_match('/^CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+(?:"(?:[^"]|"")*"|[^\s"]+)\s+(?:[^"]|"(?:[^"]|"")*")*?\bON\s+('.self::NAME.')/is', $sql, $trigger) === 1) {
             return $this->onTable($trigger[1], PrivilegeClass::Trigger);
         }
 
         if (preg_match('/^DROP\s+TRIGGER\s+(?:IF\s+EXISTS\s+)?(?:"(?:[^"]|"")*"|[^\s"]+)\s+ON\s+('.self::NAME.')/i', $sql, $trigger) === 1) {
+            return $this->ownershipOf($trigger[1]);
+        }
+
+        // A rename takes the owner of the table. PostgreSQL asks nothing about the partitions of it.
+        if (preg_match('/^ALTER\s+TRIGGER\s+(?:"(?:[^"]|"")*"|[^\s"]+)\s+ON\s+('.self::NAME.')\s+RENAME\s+TO\b/i', $sql, $trigger) === 1) {
             return $this->ownershipOf($trigger[1]);
         }
 
@@ -279,12 +299,7 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
             return false;
         }
 
-        return preg_match(
-            '/\bINTO\b|\bFOR\s+(?:NO\s+KEY\s+)?UPDATE\b|\bFOR\s+(?:KEY\s+)?SHARE\b'
-            .'|\b(?:setval|nextval|lo_\w+|pg_read_\w+|pg_ls_\w+|pg_file_\w+|dblink\w*|pg_terminate_backend'
-            .'|pg_cancel_backend|pg_reload_conf|pg_switch_wal|pg_create_\w+|pg_drop_\w+)\s*\(/i',
-            $sql,
-        ) !== 1;
+        return preg_match('/\bINTO\b|'.self::PAST_A_READ.'/i', $sql) !== 1;
     }
 
     /**
@@ -487,6 +502,16 @@ final readonly class PgsqlTargetlessPrivileges implements TargetlessPrivileges
     private function ownershipOf(?string $table): ?array
     {
         return $this->onTable($table, PrivilegeClass::Ownership);
+    }
+
+    /** @return list<PrivilegeRequirement>|null */
+    private function ownershipOfRoutine(string $name, string $arguments): ?array
+    {
+        $identifier = Identifier::parse($name, $this->canonicalization);
+
+        return $identifier instanceof Identifier
+            ? [PrivilegeRequirement::of($identifier->canonical().$this->signature($arguments), SchemaObjectType::Routine, PrivilegeClass::Ownership)]
+            : null;
     }
 
     /** @return list<PrivilegeRequirement>|null */

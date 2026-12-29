@@ -223,6 +223,16 @@ final class MysqlCanonicalization implements DeclaresExecutableComments, Declare
             // `OPTIMIZE` leads `OPTIMIZE TABLE`, which the signatures read as a rebuild. MySQL
             // reserves it as well, so no name changes its quoting.
             'OPTIMIZE',
+
+            // `REPLACE` leads `REPLACE INTO`, which is a data write like an `INSERT`. MySQL reserves it
+            // as well. Where it is a function or a part of `CREATE OR REPLACE`, it is folded with the
+            // words around it.
+            'REPLACE',
+
+            // `PARTITION` follows `DROP`, `ADD` and the other partition commands of an `ALTER TABLE`,
+            // where the bare shapes below would take it for a column. MySQL reserves it, so a column of
+            // that name is quoted and stays one.
+            'PARTITION',
         ];
     }
 
@@ -788,10 +798,23 @@ final class MysqlCanonicalization implements DeclaresExecutableComments, Declare
                     SignatureElement::keyword('DROP'), SignatureElement::keyword('COLUMN'),
                     SignatureElement::optionalModifiers(), SignatureElement::target($column),
                 ]),
+                // ALTER TABLE <t> DROP PARTITION <p> …  and  ALTER TABLE <t> ADD PARTITION …  — commands on
+                // the table, which is the one object they name. The bare ADD and DROP below end in a
+                // failure where a keyword stands in the place of the column, so neither may meet them.
+                new StatementSignature(StatementKind::AlterTable, [
+                    SignatureElement::keyword('ALTER'), SignatureElement::keyword('TABLE'),
+                    SignatureElement::optionalModifiers(), SignatureElement::target($table),
+                    SignatureElement::keyword('DROP'), SignatureElement::keyword('PARTITION'),
+                ]),
+                new StatementSignature(StatementKind::AlterTable, [
+                    SignatureElement::keyword('ALTER'), SignatureElement::keyword('TABLE'),
+                    SignatureElement::optionalModifiers(), SignatureElement::target($table),
+                    SignatureElement::keyword('ADD'), SignatureElement::keyword('PARTITION'),
+                ]),
                 // ALTER TABLE <t> ADD <c> …  — the BARE form, and the one Laravel emits for a new
                 // column. Same rule as the bare DROP below: it must sit after every specific ADD
                 // shape (PRIMARY KEY, INDEX, KEY, UNIQUE, FULLTEXT, SPATIAL, CONSTRAINT, CHECK,
-                // FOREIGN KEY, COLUMN), or it reads their keyword as a column name.
+                // FOREIGN KEY, COLUMN, PARTITION), or it reads their keyword as a column name.
                 new StatementSignature(StatementKind::AddColumn, [
                     SignatureElement::keyword('ALTER'), SignatureElement::keyword('TABLE'),
                     SignatureElement::optionalModifiers(), SignatureElement::target($table),
@@ -802,8 +825,8 @@ final class MysqlCanonicalization implements DeclaresExecutableComments, Declare
                 ]),
                 // ALTER TABLE <t> DROP <c>  — the BARE form, and the one Laravel actually emits for
                 // dropColumn(). It must stay last of the DROP shapes: every specific one above
-                // (PRIMARY KEY, FOREIGN KEY, INDEX, KEY, CONSTRAINT, CHECK, COLUMN) would otherwise be
-                // read as a column named after its own keyword.
+                // (PRIMARY KEY, FOREIGN KEY, INDEX, KEY, CONSTRAINT, CHECK, COLUMN, PARTITION) would
+                // otherwise be read as a column named after its own keyword.
                 new StatementSignature(StatementKind::DropColumn, [
                     SignatureElement::keyword('ALTER'), SignatureElement::keyword('TABLE'),
                     SignatureElement::optionalModifiers(), SignatureElement::target($table),
@@ -828,6 +851,13 @@ final class MysqlCanonicalization implements DeclaresExecutableComments, Declare
                 // INSERT INTO <t> …
                 new StatementSignature(StatementKind::Dml, [
                     SignatureElement::keyword('INSERT'), SignatureElement::keyword('INTO'),
+                    SignatureElement::target($table),
+                ]),
+                // REPLACE INTO <t> … — deletes the row that holds the key and inserts the new one.
+                // `REPLACE <t>` and `REPLACE LOW_PRIORITY INTO <t>` get the same kind from their first
+                // word below, without a table, as `INSERT IGNORE INTO <t>` does.
+                new StatementSignature(StatementKind::Dml, [
+                    SignatureElement::keyword('REPLACE'), SignatureElement::keyword('INTO'),
                     SignatureElement::target($table),
                 ]),
                 // UPDATE <t> SET <c> = <another column>, … — the targets of a data MOVE.
@@ -894,6 +924,7 @@ final class MysqlCanonicalization implements DeclaresExecutableComments, Declare
                 'TRUNCATE' => StatementKind::DdlOther,
                 'RENAME' => StatementKind::DdlOther,
                 'INSERT' => StatementKind::Dml,
+                'REPLACE' => StatementKind::Dml,
                 'UPDATE' => StatementKind::Dml,
                 'DELETE' => StatementKind::Dml,
                 'SELECT' => StatementKind::Unknown,

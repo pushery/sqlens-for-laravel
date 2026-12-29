@@ -224,7 +224,7 @@ final class UnbatchedMassDmlRule extends AbstractMysqlRule implements DeclaresOp
         }
 
         return $write->isRowSource
-            ? $this->insertMessage()
+            ? $this->insertMessage(str_starts_with($statement->canonical, 'REPLACE ') ? 'REPLACE' : 'INSERT')
             : $this->updateMessage();
     }
 
@@ -241,9 +241,9 @@ final class UnbatchedMassDmlRule extends AbstractMysqlRule implements DeclaresOp
             .'a deploy is not waiting on it.';
     }
 
-    private function insertMessage(): string
+    private function insertMessage(string $statement): string
     {
-        return 'This INSERT reads its rows from a SELECT with nothing bounding it, so it copies however many rows '
+        return 'This '.$statement.' reads its rows from a SELECT with nothing bounding it, so it copies however many rows '
             .'the source table holds in one statement — reading the whole source and locking as it goes, while the '
             .'migration blocks the deploy. This is a HEURISTIC: SQLens can see that the statement is unbounded, not '
             .'how many rows that means, and it never asks the server for a row count. Bound the SELECT (a LIMIT, or '

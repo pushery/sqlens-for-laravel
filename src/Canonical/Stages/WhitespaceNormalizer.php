@@ -86,10 +86,10 @@ final readonly class WhitespaceNormalizer implements CanonicalizationStage
                 continue;
             }
 
-            if ($this->driver->supportsDollarQuotedStrings() && $char === '$' && preg_match('/\G\$\w*\$/', $sql, $matches, 0, $i) === 1) {
-                $tag = $matches[0];
-                $close = strpos($sql, $tag, $i + strlen($tag));
-                $end = $close === false ? $length : $close + strlen($tag);
+            $tag = $char === '$' && $this->driver->supportsDollarQuotedStrings() ? QuotedSpan::openingDollarTagAt($sql, $i) : null;
+
+            if ($tag !== null) {
+                $end = QuotedSpan::endOfDollarQuoted($sql, $i, $tag) ?? $length;
                 $out .= substr($sql, $i, $end - $i);
                 $i = $end;
 

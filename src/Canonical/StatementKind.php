@@ -56,13 +56,14 @@ enum StatementKind: string
      *
      * - `CREATE SCHEMA` is not an ownership question at all. Nobody owns what does not exist yet;
      *   what a role needs there is `CREATE` on the DATABASE, which is a different check.
-     * - `ALTER SCHEMA` has no Laravel builder API — it can only arrive as a raw statement, in one of
-     *   two rare forms (`RENAME TO`, `OWNER TO`). The destructive sibling is the one that is
-     *   captured, which is the right half to have if only one is: a `DROP SCHEMA` the role does not
-     *   own fails the deploy and would have been irreversible had it succeeded.
+     * - `ALTER SCHEMA` has no Laravel builder API — it can only arrive as a raw statement, in rare
+     *   forms. The destructive sibling is the one that is captured, which is the right half to have if
+     *   only one is: a `DROP SCHEMA` the role does not own fails the deploy and would have been
+     *   irreversible had it succeeded.
      *
-     * An `ALTER SCHEMA` therefore reaches the ownership check as an UNDERIVABLE requirement with its
-     * reason named, never as silence.
+     * A raw `ALTER SCHEMA` needs no kind of its own to reach the ownership check, which reads it
+     * through its driver: `RENAME TO` and `OWNER TO` on PostgreSQL, and on MySQL, where the statement
+     * is another spelling of `ALTER DATABASE`, the right to alter that database.
      */
     case DropSchema = 'drop_schema';
     case TruncateTable = 'truncate_table';

@@ -158,6 +158,20 @@ final readonly class ApplicationSearchPath
     }
 
     /**
+     * The entries of the path as written, as rows of `name` and `rank`: `$user` as it stands, and a schema the
+     * reading role may not use as well, which {@see self::explicit()} leaves out. They are split as the server
+     * splits them, where a name in quotes keeps its case and a bare one is folded to lower case.
+     *
+     * @return literal-string
+     */
+    public static function named(): string
+    {
+        return 'select coalesce(pg_catalog.replace(e.part[1], \'""\', \'"\'), pg_catalog.lower(e.part[3] collate pg_catalog."C")) as name, e.rank'
+            .' from pg_catalog.regexp_matches(pg_catalog.current_setting(\''.self::CONFIGURED.'\'), \'"(([^"]|"")*)"|([^\s,"]+)\', \'g\')'
+            .' with ordinality as e(part, rank)';
+    }
+
+    /**
      * Whether the path names `"$user"`, the entry PostgreSQL resolves to the schema named after the
      * role of each session rather than to one schema for every session.
      *

@@ -11,6 +11,7 @@ use Pushery\SQLens\Canonical\StringLiteralMask;
 use Pushery\SQLens\Drivers\Pgsql\Canonical\PgsqlCanonicalization;
 use Pushery\SQLens\Drivers\Pgsql\Catalog\DurationValue;
 use Pushery\SQLens\Drivers\Pgsql\Rules\Support\ShareUpdateExclusiveAlter;
+use Pushery\SQLens\Drivers\Pgsql\Rules\Support\TriggerPolicyOrRule;
 use Pushery\SQLens\Subjects\MigrationContext;
 use Pushery\SQLens\Subjects\MigrationStatementDigest;
 use Pushery\SQLens\Subjects\SchemaObjectType;
@@ -65,9 +66,6 @@ final class StrongLockStatements
         .'|(?:ALTER|DROP) SEQUENCE\b'
         .'|DROP\b.*\bCASCADE\b'
         .')/is';
-
-    /** A trigger, policy or rule statement, the forms that name their table only in their text. */
-    private const string TRIGGER_POLICY_OR_RULE = '/^(?:CREATE (?:OR REPLACE )?(?:CONSTRAINT )?TRIGGER|(?:ALTER|DROP) TRIGGER|(?:CREATE|ALTER|DROP) POLICY|(?:CREATE (?:OR REPLACE )?|ALTER |DROP )RULE)\b/i';
 
     /**
      * Whether the statement takes a strong, queue-waiting lock. The index kinds are
@@ -143,29 +141,6 @@ final class StrongLockStatements
     }
 
     /**
-     * The table a trigger, policy or rule statement names, read from its text because the classifier
-     * gives these statements no target. Null for any other statement.
-     */
-    private static function tableNamedBy(MigrationStatementDigest $digest): ?string
-    {
-        if ($digest->kind !== StatementKind::DdlOther) {
-            return null;
-        }
-
-        $canonical = StringLiteralMask::forDriver(new PgsqlCanonicalization)->apply($digest->canonical);
-
-        // A rule names its event after ON and its table after TO; the others name the table after ON.
-        $after = preg_match('/^CREATE (?:OR REPLACE )?RULE\b/i', $canonical) === 1 ? 'TO' : 'ON';
-
-        if (preg_match(self::TRIGGER_POLICY_OR_RULE, $canonical) !== 1
-            || preg_match('/\b'.$after.'\s+('.self::NAME.'(?:\.'.self::NAME.')?)/i', $canonical, $table) !== 1) {
-            return null;
-        }
-
-        return $table[1];
-    }
-
-    /**
      * The first strong-lock statement in the stream that acts on an object this
      * migration did not create — the point at which a timeout should already be in
      * effect. A strong lock on a table the same migration just created contends with no
@@ -215,9 +190,9 @@ final class StrongLockStatements
         if ($tables === []) {
             // A trigger, policy or rule names its table only in its text, and on a table the
             // migration just created it contends with no one either.
-            $named = self::tableNamedBy($digest);
+            $named = TriggerPolicyOrRule::read($digest->kind, $digest->canonical);
 
-            return $named !== null && $migration->createsTable($named);
+            return $named instanceof TriggerPolicyOrRule && $migration->createsTable($named->table);
         }
 
         return array_all($tables, static fn (StatementTarget $target): bool => $migration->createsTable($target->qualifiedName()));

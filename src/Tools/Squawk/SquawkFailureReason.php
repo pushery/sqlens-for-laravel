@@ -21,11 +21,11 @@ namespace Pushery\SQLens\Tools\Squawk;
 enum SquawkFailureReason: string
 {
     /**
-     * The tool did not run to a report: it timed out, could not start, exited with a code its
-     * contract does not use, or wrote something that is not its JSON report at all. Or it was not
+     * The tool did not run to a report: it timed out, crashed, could not start, exited with a code
+     * its contract does not use, or wrote something that is not its JSON report at all. Or it was not
      * asked: once it timed out on one migration, the rest of the run's migrations are not sent.
      *
-     * All five are "no measurement was taken", which is the distinction that matters against a
+     * All six are "no measurement was taken", which is the distinction that matters against a
      * run that did measure and found nothing. The specific cause travels in the detail.
      */
     case RunFailed = 'TOOL.SQUAWK.RUN_FAILED';

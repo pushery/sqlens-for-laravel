@@ -233,10 +233,16 @@ final readonly class PgsqlSecurityReader implements SecurityReader
                 ." case when a.grantee = 0 then '' else pg_catalog.pg_get_userbyid(a.grantee) end,"
                 ." coalesce(i.privtype::text, case when a.grantee = n.nspowner then 'o' end),"
                 ." n.nspname, '', ''"
-                .' from pg_namespace n cross join lateral pg_catalog.aclexplode(n.nspacl) a'
+                // The list of a schema is NULL until somebody is granted something on it, and its owner
+                // may create in it all the same. Who may do that decides whether a search path is safe,
+                // so a list that is not written yet is read as the default it has. The server's own
+                // schemas, such as pg_toast, take part only once somebody wrote a list for them.
+                .' from pg_namespace n cross join lateral'
+                ." pg_catalog.aclexplode(coalesce(n.nspacl, pg_catalog.acldefault('n', n.nspowner))) a"
                 ." left join init i on i.classoid = 'pg_namespace'::regclass and i.objoid = n.oid"
                 .' and i.grantee = a.grantee and i.privilege_type = a.privilege_type'
-                ." where n.nspacl is not null and n.nspname not in ('pg_catalog', 'information_schema')"
+                ." where n.nspname not in ('pg_catalog', 'information_schema')"
+                ." and (n.nspacl is not null or n.nspname not like 'pg\\_%')"
                 .' union all'
                 // With its argument types, because overloads are different routines with different
                 // ACLs: under the bare name they were one grant, and a REVOKE could not have said
@@ -949,15 +955,20 @@ final readonly class PgsqlSecurityReader implements SecurityReader
      * A project grant beside a default one on the same object makes the whole thing a project
      * decision, because somebody chose the part that is not standard. The reverse — calling it a
      * default because one of its privileges is — would hide exactly the privilege a reader needs to
-     * see, which is the failure this field exists to prevent.
+     * see, which is the failure this field exists to prevent. The owner comes last: only a grant that
+     * holds nothing but the owner's own entry says that much.
      *
      * @param  list<GrantOrigin>  $origins
      */
     private function strongestOrigin(array $origins): GrantOrigin
     {
-        return in_array(GrantOrigin::Project, $origins, true)
-            ? GrantOrigin::Project
-            : (in_array(GrantOrigin::Extension, $origins, true) ? GrantOrigin::Extension : GrantOrigin::Initdb);
+        foreach ([GrantOrigin::Project, GrantOrigin::Extension, GrantOrigin::Initdb] as $origin) {
+            if (in_array($origin, $origins, true)) {
+                return $origin;
+            }
+        }
+
+        return GrantOrigin::Owner;
     }
 
     /** The role this session authenticated as — `current_user`, which SET ROLE moves. */
