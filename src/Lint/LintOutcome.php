@@ -7,6 +7,7 @@ namespace Pushery\SQLens\Lint;
 use Pushery\SQLens\Capture\CapturedStatement;
 use Pushery\SQLens\Capture\SingleFileFailure;
 use Pushery\SQLens\Console\ExitCode;
+use Pushery\SQLens\Contracts\DriverCanonicalization;
 use Pushery\SQLens\Deploy\PrivilegeRequirement;
 use Pushery\SQLens\Drivers\DriverResolutionFailure;
 use Pushery\SQLens\Findings\Result;
@@ -131,8 +132,9 @@ final readonly class LintOutcome
          */
         public ?WeakMap $pendingDoBlockPrivileges = null,
         /**
-         * The tables a pending migration the pre-scan kept from running creates from a column list,
-         * with `Schema::create()` or a raw `CREATE TABLE`, read from its parse and sorted.
+         * The tables a pending migration the pre-scan kept from running creates and leaves empty,
+         * with `Schema::create()` or a raw `CREATE TABLE`, read from its parse and sorted. A table a
+         * text of the same migration fills from another source is left out.
          *
          * None of that migration's statements is among {@see self::$pendingStatements}, so a caller
          * asking whether a table starts empty finds no `CREATE TABLE` for these. Behind a guard the
@@ -141,6 +143,11 @@ final readonly class LintOutcome
          * @var list<string>
          */
         public array $pendingCreatedUncaptured = [],
+        /**
+         * The grammar of the connection's driver, which read {@see self::$pendingStatements}, so a
+         * caller matching words of them can tell them from the content of a string.
+         */
+        public ?DriverCanonicalization $pendingSyntax = null,
     ) {}
 
     /**
