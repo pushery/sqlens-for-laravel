@@ -18,6 +18,8 @@ use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PhpParser\NodeFinder;
+use Pushery\SQLens\Analyse\RawSqlSinks;
+use Pushery\SQLens\Canonical\EmptyCreates;
 use Pushery\SQLens\Capture\PreScan\Catalog\CatalogEntry;
 use Pushery\SQLens\Capture\PreScan\Catalog\PreScanCatalog;
 use Pushery\SQLens\Capture\PreScan\Catalog\PreScanCatalogs;
@@ -25,8 +27,8 @@ use Pushery\SQLens\Subjects\FoundSubjects;
 
 /**
  * Reads {@see FoundSubjects} off a parsed migration: the tables and columns `up()` asks about in a
- * guard, the tables it creates from a column list, the raw `CREATE TABLE` texts it runs, and whether
- * `down()` can throw.
+ * guard, the tables it creates from a column list, the raw `CREATE TABLE` texts it runs, the raw texts
+ * that may write rows, and whether `down()` can throw.
  *
  * A question counts where it decides a branch, the reading {@see SchemaIntrospectionGuardDetector}
  * makes, so a guard whose answer reaches the branch through a variable or a helper's return counts
@@ -59,6 +61,7 @@ final readonly class FoundSubjectsReader
         $asked = [];
         $created = [];
         $rawCreates = [];
+        $rawWrites = [];
 
         foreach ($migration->calls() as $call) {
             if (! in_array($call['scope'], $up, true)) {
@@ -73,6 +76,10 @@ final readonly class FoundSubjectsReader
 
             if ($call['target']->targets(DB::class, 'statement') || $call['target']->targets(DB::class, 'unprepared')) {
                 array_push($rawCreates, ...$this->rawCreateIn($call['node']));
+            }
+
+            if ($this->runsStatement($call['target'])) {
+                array_push($rawWrites, ...$this->rawWriteIn($call['node']));
             }
 
             if (! $call['context']->insideCondition) {
@@ -92,8 +99,26 @@ final readonly class FoundSubjectsReader
         sort($created, SORT_STRING);
         $rawCreates = array_values(array_unique($rawCreates));
         sort($rawCreates, SORT_STRING);
+        $rawWrites = array_values(array_unique($rawWrites));
+        sort($rawWrites, SORT_STRING);
 
-        return new FoundSubjects($asked, $this->canThrow($migration, $down), $created, $rawCreates);
+        return new FoundSubjects($asked, $this->canThrow($migration, $down), $created, $rawCreates, $rawWrites);
+    }
+
+    /**
+     * Whether this call runs a whole statement: any such method of the `DB` facade, since one that
+     * names a query runs a write as well, and a method only a connection has on a receiver the parse
+     * cannot resolve, as in `DB::connection()->statement()`.
+     */
+    private function runsStatement(CallTarget $target): bool
+    {
+        $method = (string) $target->method;
+
+        if ($target->class === null) {
+            return array_any(RawSqlSinks::CONNECTION_ONLY_SINKS, static fn (string $sink): bool => strcasecmp($method, $sink) === 0);
+        }
+
+        return array_any(RawSqlSinks::STATEMENT_SINKS, static fn (string $sink): bool => $target->targets(DB::class, $sink));
     }
 
     /**
@@ -117,9 +142,7 @@ final readonly class FoundSubjectsReader
     }
 
     /**
-     * The text a raw statement call runs, where it is a literal that holds a `CREATE TABLE`. A
-     * nowdoc is one, and so is a heredoc without a variable. Nothing for a text put together at run
-     * time: the parse cannot see what it says.
+     * The text a raw statement call runs, where it is a literal that holds a `CREATE TABLE`.
      *
      * The words only leave out the other statements. Which table a text creates, and from what, is
      * read by the canonicalization of the connection's driver.
@@ -128,10 +151,33 @@ final readonly class FoundSubjectsReader
      */
     private function rawCreateIn(Node $call): array
     {
+        $sql = $this->textOf($call);
+
+        return $sql !== null && preg_match('/\bCREATE\b[A-Z\s]*\bTABLE\b/i', $sql) === 1 ? [$sql] : [];
+    }
+
+    /**
+     * The text a raw statement call runs, where it is a literal that holds a word that writes rows.
+     *
+     * @return list<string>
+     */
+    private function rawWriteIn(Node $call): array
+    {
+        $sql = $this->textOf($call);
+
+        return $sql !== null && EmptyCreates::mayWrite($sql) ? [$sql] : [];
+    }
+
+    /**
+     * The text a raw statement call runs, where it is a literal. A nowdoc is one, and so is a heredoc
+     * without a variable. Null for a text put together at run time: the parse cannot see what it says.
+     */
+    private function textOf(Node $call): ?string
+    {
         $arguments = $call instanceof CallLike && ! $call->isFirstClassCallable() ? $call->getArgs() : [];
         $sql = ($arguments[0] ?? null)?->value;
 
-        return $sql instanceof String_ && preg_match('/\bCREATE\b[A-Z\s]*\bTABLE\b/i', $sql->value) === 1 ? [$sql->value] : [];
+        return $sql instanceof String_ ? $sql->value : null;
     }
 
     /**

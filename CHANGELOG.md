@@ -2,6 +2,14 @@
 
 All notable changes to `pushery/sqlens-for-laravel` are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.43.1] - 2026-12-30
+
+### 🐛 Fixed
+
+- **`DEPLOY.PREFLIGHT.DISK_HEADROOM` no longer takes a new table for empty that the same deploy fills.** The check counts a table a pending migration creates as empty, so a later rewrite of it or an index on it needs no room. It did so as well where an `INSERT … SELECT`, a `COPY … FROM` or a `LOAD DATA` of the same deploy fills that table before the rewrite, or where the `CREATE TABLE` copies its rows from a table with `AS TABLE`. The deploy then started without a word about the room the rows need. Such a table has no known size now, and the check says so with `object_statistics_unread`. A table that is filled only after its last rewrite still counts as empty, and so does one whose rows an `INSERT … VALUES` writes out.
+
+  **Upgrade:** a deploy that creates a table, fills it from another source and then rewrites it stops with exit code `3` now, where it went through before. Check the free space by hand and pass `--allow-undetermined` for that deploy, or fill the table in a deploy of its own first.
+
 ## [0.43.0] - 2026-12-29
 
 ### 🐛 Fixed
@@ -2201,7 +2209,8 @@ The package connects to production databases and shells out to external binaries
 
 Everything above is the first release, so there is nothing for it to be a change *from*. The development history that produced it — several hundred entries, each arguing a decision through — lives in the git log, where it belongs. From 0.2.0 on, this file records changes.
 
-[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.43.0...HEAD
+[Unreleased]: https://github.com/pushery/sqlens-for-laravel/compare/v0.43.1...HEAD
+[0.43.1]: https://github.com/pushery/sqlens-for-laravel/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.2...v0.42.0
 [0.41.2]: https://github.com/pushery/sqlens-for-laravel/compare/v0.41.1...v0.41.2

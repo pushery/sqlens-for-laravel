@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushery\SQLens\Deploy;
 
 use Pushery\SQLens\Capture\CapturedStatement;
+use Pushery\SQLens\Contracts\DriverCanonicalization;
 use Pushery\SQLens\Subjects\MigrationDirection;
 use WeakMap;
 
@@ -36,13 +37,17 @@ final readonly class PendingWork
      *                                                                                           with `#[DoBlockPrivilege]`, keyed by the statement itself so
      *                                                                                           no position has to line up with `$statements`
      * @param  list<string>  $createdUncaptured  the tables a pending migration the pre-scan kept
-     *                                           from running builds from a column list, with a
+     *                                           from running creates and leaves empty, with a
      *                                           Blueprint closure or a raw `CREATE TABLE`, read
      *                                           from its parse. None of
      *                                           its statements is among `$statements`, and behind
      *                                           a guard the create runs only where the table is
      *                                           missing, so a check asks that before it takes one
-     *                                           of these for empty
+     *                                           of these for empty. A table a text of the same
+     *                                           migration fills from another source is left out
+     * @param  DriverCanonicalization|null  $syntax  the grammar of the connection's driver, so a
+     *                                               check that matches words of `$statements` can
+     *                                               tell them from the content of a string
      */
     public function __construct(
         public array $files = [],
@@ -50,6 +55,7 @@ final readonly class PendingWork
         public bool $statementsComplete = false,
         public ?WeakMap $declaredPrivileges = null,
         public array $createdUncaptured = [],
+        public ?DriverCanonicalization $syntax = null,
     ) {}
 
     /**

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Pushery\SQLens\Deploy\Checks;
 
+use Pushery\SQLens\Canonical\EmptyCreates;
 use Pushery\SQLens\Canonical\RemovedPartition;
 use Pushery\SQLens\Canonical\StatementAction;
 use Pushery\SQLens\Canonical\StatementKind;
+use Pushery\SQLens\Canonical\StatementTarget;
 use Pushery\SQLens\Catalog\Statistics\Estimate;
 use Pushery\SQLens\Catalog\Statistics\StatisticsRequest;
 use Pushery\SQLens\Catalog\Statistics\StatisticsSnapshot;
@@ -100,7 +102,8 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
             return CheckResult::pass(self::ID);
         }
 
-        $targets = $this->spaceHungryTargets($context);
+        $rewrites = $this->spaceHungryTargets($context);
+        $targets = array_map(strval(...), array_keys($rewrites));
 
         if ($targets === []) {
             return CheckResult::pass(self::ID);
@@ -126,9 +129,9 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
             );
         }
 
-        $created = $this->createdEmpty($context);
         $needBytes = 0;
         $unmeasured = [];
+        $unbuilt = [];
 
         foreach ($targets as $target) {
             $bytes = $snapshot->forTable($target)?->totalBytes?->value;
@@ -139,16 +142,24 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
                 continue;
             }
 
-            // A table this batch creates with a column list holds no rows when the rewrite reaches
-            // it, and the reader, which has never seen it, answers nothing about it. Every other
-            // silence is a size nobody knows, and counting it as zero let one measured table carry
-            // the verdict for all of them.
-            if (! in_array($target, $created, true)) {
-                $unmeasured[] = $target;
+            // A table this batch creates empty and has not filled by the time of its last rewrite
+            // holds no rows then, and the reader, which has never seen it, answers nothing about it.
+            // Every other silence is a size nobody knows, and counting it as zero let one measured
+            // table carry the verdict for all of them.
+            $empty = $this->emptyBefore($context, $target, $rewrites[$target]);
+
+            if ($empty === true) {
+                continue;
+            }
+
+            $unmeasured[] = $target;
+
+            if ($empty === null) {
+                $unbuilt[] = $target;
             }
         }
 
-        $unmeasured = array_values(array_diff($unmeasured, $this->missingAndCreated($context, $unmeasured)));
+        $unmeasured = array_values(array_diff($unmeasured, $this->missingAndCreated($context, $unbuilt)));
 
         if ($unmeasured !== []) {
             return CheckResult::undetermined(
@@ -237,33 +248,39 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
     }
 
     /**
-     * The tables this batch creates with a column list, which hold no rows yet.
-     *
-     * Only those: `CREATE TABLE … AS SELECT` is filled by its query, and a body the classifier could
-     * not read is not known to be empty. MySQL's `CREATE TABLE t (…) SELECT …` has a body and rows
-     * both, so a statement that selects is never counted as empty either.
-     *
-     * @return list<string>
+     * Whether the table holds no rows when the statement at this position reaches it, as far as the
+     * statements in front of it say: true where one creates it without rows and none has filled it
+     * since, false where one fills it or creates it with rows, and null where none does either, or
+     * where one drops it ({@see EmptyCreates}). What fills it behind that position takes no room from
+     * the rewrite. A rename is not followed.
      */
-    private function createdEmpty(PreflightContext $context): array
+    private function emptyBefore(PreflightContext $context, string $table, int $position): ?bool
     {
-        $created = [];
+        $syntax = $context->pending->syntax;
+        $empty = null;
 
-        foreach ($context->pending->statements as $statement) {
-            if ($statement->statementKind !== StatementKind::CreateTable || $statement->columnDefinitions === null) {
-                continue;
-            }
+        foreach (array_slice($context->pending->statements, 0, $position) as $statement) {
+            $sql = $statement->judgedSql() ?? $statement->rawSql;
+            // Only the table a statement acts on: the one a foreign key references stays as it was.
+            $actsOnIt = array_any(
+                $statement->targets ?? [],
+                static fn (StatementTarget $target): bool => $target->isSubject() && $target->qualifiedName() === $table,
+            );
 
-            if (preg_match('/\bselect\b/i', $statement->judgedSql() ?? $statement->rawSql) === 1) {
-                continue;
-            }
-
-            foreach ($statement->targets ?? [] as $target) {
-                $created[] = $target->qualifiedName();
+            if ($actsOnIt && $statement->statementKind === StatementKind::DropTable) {
+                $empty = null;
+            } elseif ($actsOnIt && $statement->statementKind === StatementKind::CreateTable) {
+                // A create answers anew, except over a filled table where it says `IF NOT EXISTS`:
+                // that one stays filled, so a table that may hold rows is never taken for empty.
+                if ($empty !== false || preg_match('/\bif\s+not\s+exists\b/i', $sql) !== 1) {
+                    $empty = EmptyCreates::createsEmpty($statement->columnDefinitions, $sql, $syntax);
+                }
+            } elseif (EmptyCreates::fills($sql, $table, $syntax)) {
+                $empty = false;
             }
         }
 
-        return $created;
+        return $empty;
     }
 
     /**
@@ -271,17 +288,19 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
      * and which the catalog shows missing before the deploy.
      *
      * Its statements never reached this batch, so no `CREATE TABLE` says the table starts empty;
-     * the parse does. Behind a guard the create runs only where the table is missing, and a table
-     * that is there already holds whatever it holds, so only a missing one counts as empty. Only a
+     * the parse does, and that migration runs as a whole in front of the statement that rewrites the
+     * table. Behind a guard the create runs only where the table is missing, and a table that is there
+     * already holds whatever it holds, so only a missing one counts as empty. Only a
      * reader that can tell a missing table from one it may not see is asked, and a reading that
      * fails proves nothing.
      *
-     * @param  list<string>  $unmeasured
+     * @param  list<string>  $unbuilt  the unmeasured tables no captured statement creates or fills
+     *                                 in front of their last rewrite
      * @return list<string>
      */
-    private function missingAndCreated(PreflightContext $context, array $unmeasured): array
+    private function missingAndCreated(PreflightContext $context, array $unbuilt): array
     {
-        $candidates = array_values(array_intersect($unmeasured, $context->pending->createdUncaptured));
+        $candidates = array_values(array_intersect($unbuilt, $context->pending->createdUncaptured));
 
         if ($candidates === [] || ! $context->statistics instanceof ReadsMissingTables) {
             return [];
@@ -356,15 +375,16 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
     }
 
     /**
-     * The objects this migration will need space for.
+     * The objects this migration will need space for, each with the position of the last statement
+     * that needs it.
      *
-     * @return list<string>
+     * @return array<string, int>
      */
     private function spaceHungryTargets(PreflightContext $context): array
     {
         $targets = [];
 
-        foreach ($context->pending->statements as $statement) {
+        foreach ($context->pending->statements as $position => $statement) {
             // A partition that is dropped or emptied gives its space back, unless the server copies the
             // table to drop it.
             $partition = RemovedPartition::read($statement->judgedSql() ?? '');
@@ -386,12 +406,12 @@ final readonly class DiskHeadroomCheck implements PreflightCheck
                 // as well as the table it reads, and that index does not exist before the deploy, so
                 // no reading can size it; what the build needs follows from the table.
                 if (in_array($target->type, [SchemaObjectType::Table, SchemaObjectType::MaterializedView], true)) {
-                    $targets[] = $target->qualifiedName();
+                    $targets[$target->qualifiedName()] = $position;
                 }
             }
         }
 
-        return array_values(array_unique($targets));
+        return $targets;
     }
 
     /** A size a human reads, rounded rather than precise — precision here would imply measurement. */

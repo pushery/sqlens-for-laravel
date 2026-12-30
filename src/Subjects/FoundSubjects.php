@@ -6,8 +6,8 @@ namespace Pushery\SQLens\Subjects;
 
 /**
  * The tables and columns a migration's `up()` asks about before it decides what to build, the
- * tables it creates from a column list, the raw `CREATE TABLE` texts it runs, and whether its
- * `down()` can refuse, read statically by the pre-scan.
+ * tables it creates from a column list, the raw `CREATE TABLE` texts it runs, the raw texts that
+ * may write rows, and whether its `down()` can refuse, read statically by the pre-scan.
  *
  * `if (! Schema::hasTable('ledger')) { Schema::create('ledger', ...); }` builds the table only where
  * it is missing. On a database where an earlier install already holds it, `up()` builds nothing, and
@@ -17,7 +17,8 @@ namespace Pushery\SQLens\Subjects;
  *
  * The parse is also the one place a migration the pre-scan keeps from running says what it builds.
  * Its statements are never captured, so a later statement of the same batch that rewrites a table
- * it creates finds no `CREATE TABLE` to say the table starts empty.
+ * it creates finds no `CREATE TABLE` to say the table starts empty. A text of the same migration
+ * can fill that table, and only the parse says that too.
  */
 final readonly class FoundSubjects
 {
@@ -37,11 +38,17 @@ final readonly class FoundSubjects
      *                                    written, sorted and each once. The parse knows no engine,
      *                                    so what a text creates is for the reader to decide with the
      *                                    canonicalization of the connection's driver
+     * @param  list<string>  $rawWrites  the texts holding a word that writes rows that `up()` hands to
+     *                                   a method which runs a whole statement, on the `DB` facade or on
+     *                                   a connection, as a literal, as written, sorted and each once.
+     *                                   Which table such a text fills, and whether from another source,
+     *                                   is for the reader to decide
      */
     public function __construct(
         public array $asked,
         public bool $downCanRefuse,
         public array $created = [],
         public array $rawCreates = [],
+        public array $rawWrites = [],
     ) {}
 }
